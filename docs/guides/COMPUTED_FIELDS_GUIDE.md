@@ -220,12 +220,12 @@ strategy = CollectBlockingStrategy(
 
 ---
 
-## Migration from customer_er Workarounds
+## Migration from Workarounds
 
-### Before (customer_er with workaround)
+### Before (with workaround)
 
 ```python
-# ❌ Old workaround in customer_er
+# ❌ Old workaround
 # Treating POSTAL_CODE as collection (incorrect)
 # Using fallback query directly
 
