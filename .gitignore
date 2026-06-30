@@ -140,3 +140,6 @@ detailed_coverage_analysis_*.json
 
 # Local Claude Code harness config (per-user, not project-shared)
 .claude/
+.cursor/
+.prd-drift-queue/
+CLAUDE.md
