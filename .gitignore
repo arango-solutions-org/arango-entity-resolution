@@ -143,3 +143,9 @@ detailed_coverage_analysis_*.json
 .cursor/
 .prd-drift-queue/
 CLAUDE.md
+
+# Playwright
+ui/test-results/
+ui/playwright-report/
+ui/blob-report/
+ui/.playwright/
