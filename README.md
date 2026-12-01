@@ -172,7 +172,18 @@ Two things follow. A competent model is worth a lot — +0.25 accuracy on exactl
 
 Note also what improves: these models raise accuracy by recovering **recall**. All three *over-merge* — precision is their weakest dimension (0.67 and 0.68 for the two that work). If precision is your constraint, this tier is not the fix.
 
-The default 0.55–0.80 band is also narrow. On Amazon-Google it contains only 8.5% of the matcher's errors, so verification there has little to work with; a wider band (0.30–0.95) reaches 61%. Tune it to your score distribution rather than accepting the default.
+The default 0.55–0.80 band was never derived from data, and it is narrow. On Amazon-Google it contains only 8.5% of the matcher's errors, so verification there has little to work with; a wider band (0.30–0.95) reaches 61%. Derive the band from labelled pairs instead of accepting the default:
+
+```python
+from entity_resolution.learning.review_band import measure_review_bands, select_review_band
+
+# scores: {(key_a, key_b): similarity}; labels: {(key_a, key_b): is_match}
+selection = select_review_band(scores, labels, threshold=0.8)
+print(selection.band, selection.measurement.error_share, selection.warning)
+print(measure_review_bands(scores, labels, threshold=0.8).to_dict())  # compare candidate bands
+```
+
+`select_review_band` returns the narrowest band holding 80% of the scored errors, and declines (keeping the default, with a warning) when fewer than 20 labelled errors have a score. `labelled_scores_from_feedback(store)` builds `scores` and `labels` from the human verdicts in a feedback store. A run that leaves the band unset reports `review_band: {"source": "default"}` in its `active_learning` statistics and logs a warning.
 
 The verifier works with any provider supported by [litellm](https://docs.litellm.ai/), including fully local models that need no API key:
 
@@ -193,8 +204,8 @@ active_learning:
     timeout_seconds: 120
     healthcheck_on_start: true      # probe the provider when the pipeline starts
   mask_fields: [ssn, email]         # hash these values before they leave the network
-  low_threshold: 0.55              # below this → auto no_match
-  high_threshold: 0.80             # above this → auto match
+  # low_threshold / high_threshold set the review band. Left unset, the band is
+  # the unmeasured 0.55-0.80 default; derive yours with select_review_band.
   refresh_every: 100               # re-optimize thresholds every N verifications
 ```
 

@@ -181,8 +181,8 @@ def find_duplicates(
     feedback_collection: Optional[str] = None,
     active_learning_refresh_every: int = 100,
     active_learning_model: Optional[str] = None,
-    active_learning_low_threshold: float = 0.55,
-    active_learning_high_threshold: float = 0.80,
+    active_learning_low_threshold: Optional[float] = None,
+    active_learning_high_threshold: Optional[float] = None,
     options: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
@@ -204,6 +204,9 @@ def find_duplicates(
         active_learning_refresh_every: Calls between threshold refresh checks.
         active_learning_model: Optional litellm model override for active learning.
         active_learning_low_threshold: Lower bound of the uncertain-score band.
+            Unset (with the upper bound) uses the default 0.55-0.80 band,
+            which was never measured against your data and is reported as
+            the default. Derive one with learning.review_band.select_review_band.
         active_learning_high_threshold: Upper bound of the uncertain-score band.
     """
     from entity_resolution.mcp.normalization import normalize_find_duplicates_args

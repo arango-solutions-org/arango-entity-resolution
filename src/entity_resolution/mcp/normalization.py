@@ -31,8 +31,8 @@ def normalize_find_duplicates_args(
     feedback_collection: Optional[str] = None,
     active_learning_refresh_every: int = 100,
     active_learning_model: Optional[str] = None,
-    active_learning_low_threshold: float = 0.55,
-    active_learning_high_threshold: float = 0.80,
+    active_learning_low_threshold: Optional[float] = None,
+    active_learning_high_threshold: Optional[float] = None,
     options: Optional[Dict[str, Any]] = None,
 ) -> FindDuplicatesRequest:
     """Normalize find_duplicates args into a canonical request contract."""
@@ -122,7 +122,7 @@ def normalize_find_duplicates_args(
         option_value=_nested_get(normalized_options, "active_learning", "model"),
         warnings=warnings,
     )
-    active_learning_low_threshold = float(
+    active_learning_low_threshold = _optional_float(
         _select_value(
             key="options.active_learning.low_threshold",
             legacy_key="active_learning_low_threshold",
@@ -131,7 +131,7 @@ def normalize_find_duplicates_args(
             warnings=warnings,
         )
     )
-    active_learning_high_threshold = float(
+    active_learning_high_threshold = _optional_float(
         _select_value(
             key="options.active_learning.high_threshold",
             legacy_key="active_learning_high_threshold",
@@ -430,6 +430,11 @@ def _nested_get(options: Dict[str, Dict[str, Any]], block: str, key: str) -> Any
     return options.get(block, {}).get(key)
 
 
+def _optional_float(value: Any) -> Optional[float]:
+    """``None`` stays unset, so a default band is not mistaken for a chosen one."""
+    return None if value is None else float(value)
+
+
 def _select_value(
     *,
     key: str,
@@ -440,7 +445,8 @@ def _select_value(
 ) -> Any:
     if option_value is None:
         return legacy_value
-    if legacy_value != option_value:
+    # An unset legacy argument (None) was not "provided"; only warn on a clash.
+    if legacy_value is not None and legacy_value != option_value:
         warnings.append(
             f"Both legacy field '{legacy_key}' and '{key}' were provided; using '{key}'."
         )

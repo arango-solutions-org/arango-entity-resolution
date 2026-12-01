@@ -63,6 +63,7 @@ class _ActiveLearningCfg:
     high_threshold: float = 0.80
     optimizer_target_precision: float = 0.95
     optimizer_min_samples: int = 20
+    band_is_default: bool = False
 
 
 @dataclass
@@ -478,7 +479,11 @@ def test_run_similarity_with_active_learning_overrides_uncertain_scores(monkeypa
     class _FakeVerifier:
         def __init__(self):
             self.store = type("Store", (), {"collection": "customers_llm_feedback"})()
-            self.verifier = type("Inner", (), {"needs_verification": lambda self, score: 0.55 <= score < 0.80})()
+            self.verifier = type("Inner", (), {
+                "needs_verification": lambda self, score: 0.55 <= score < 0.80,
+                "band_source": "configured",
+                "review_band": lambda self: {"low": 0.55, "high": 0.80, "source": "configured"},
+            })()
 
         def verify(self, record_a, record_b, score, field_scores=None):
             assert record_a["_key"] == "a"
