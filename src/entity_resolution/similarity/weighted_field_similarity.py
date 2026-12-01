@@ -17,8 +17,10 @@ try:
 except ImportError:
     JELLYFISH_AVAILABLE = False
 
+# rapidfuzz (MIT), not python-Levenshtein (GPL-2.0-or-later), which this
+# Apache-2.0 package used to require. The distances are identical.
 try:
-    import Levenshtein
+    from rapidfuzz.distance import Levenshtein
     LEVENSHTEIN_AVAILABLE = True
 except ImportError:
     LEVENSHTEIN_AVAILABLE = False
@@ -98,7 +100,7 @@ class WeightedFieldSimilarity:
                 Weights will be normalized to sum to 1.0 if normalize=True.
             algorithm: Similarity algorithm to use:
                 - "jaro_winkler" (default, best for names, requires jellyfish)
-                - "levenshtein" (edit distance, requires python-Levenshtein)
+                - "levenshtein" (edit distance, requires rapidfuzz)
                 - "jaccard" (set-based similarity, built-in)
                 - Custom callable: (str1, str2) -> float (0.0-1.0)
             normalize: Whether to normalize weights to sum to 1.0. Default True.
@@ -622,8 +624,8 @@ class WeightedFieldSimilarity:
         elif algorithm == "levenshtein":
             if not LEVENSHTEIN_AVAILABLE:
                 raise ImportError(
-                    "python-Levenshtein library required for levenshtein algorithm. "
-                    "Install with: pip install python-Levenshtein"
+                    "rapidfuzz library required for levenshtein algorithm. "
+                    "Install with: pip install rapidfuzz"
                 )
             # Normalize to 0-1 range
             return lambda s1, s2: 1.0 - (Levenshtein.distance(s1, s2) / max(len(s1), len(s2), 1))
