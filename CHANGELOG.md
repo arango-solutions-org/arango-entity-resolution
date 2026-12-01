@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.10.2] - 2026-12-01
+
+### Changed
+
+- **No GPL code in a default install.** This package is Apache-2.0, but two of
+  its required dependencies were GPL: `fuzzywuzzy` (GPLv2), which nothing
+  imported, and `python-Levenshtein` (GPL-2.0-or-later), which supplied the one
+  `distance` call behind `WeightedFieldSimilarity(algorithm="levenshtein")`.
+  Both are removed. The edit distance now comes from `rapidfuzz` (MIT), which
+  gives identical results (checked on 20,005 string pairs, including accented
+  and CJK text), so no score changes. If you imported `Levenshtein` or
+  `fuzzywuzzy` yourself through this package, add them to your own requirements.
+- Dependencies that were imported but never declared are now declared:
+  `requests` and `urllib3` (required); `pydantic` in `[ui]`; `transformers` in
+  `[onnx]`. A new `[onnx-export]` extra installs `optimum[onnxruntime]` and
+  `onnx`, which `onnx_model_exporter` needs and no extra provided.
+- `python-dotenv` and `rich` are no longer required: nothing imports them.
+
+### Fixed
+
+- `entity_resolution.__version__` and `arango-er --version` reported `3.8.0`
+  in every release since 3.8.0: they read `VERSION_INFO`, a second copy of the
+  version that the release checklist never moved. It is now derived from
+  `__version__`, and a test checks the version the package and CLI report.
+
+### Added
+
+- `tests/test_dependency_licenses.py` fails if anything a user installs (the
+  required dependencies, or a runtime extra, followed transitively) carries a
+  GPL or AGPL licence, or if `src/` imports a third-party package that no
+  dependency list declares.
+
 ## [3.10.1] - 2026-11-19
 
 ### Fixed

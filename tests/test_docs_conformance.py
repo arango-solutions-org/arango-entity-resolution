@@ -261,6 +261,21 @@ def test_version_is_consistent_everywhere_it_is_stated() -> None:
     assert len(set(versions.values())) == 1, versions
 
 
+def test_runtime_version_reports_the_declared_version() -> None:
+    # The gate above reads the __version__ *string*; what users see came from a
+    # second copy (VERSION_INFO) that stayed at 3.8.0 for three releases. Ask
+    # the running objects instead: the package attribute and the CLI.
+    from click.testing import CliRunner
+
+    import entity_resolution
+    from entity_resolution.cli import main
+    from entity_resolution.utils import constants
+
+    assert entity_resolution.__version__ == constants.__version__
+    out = CliRunner().invoke(main, ["--version"]).output
+    assert constants.__version__ in out.split(), out
+
+
 def test_committed_openapi_matches_the_app() -> None:
     # CI's ui-contract job enforces this too, but it failed on every run for
     # weeks over a stale version string and a check that is always red is not
