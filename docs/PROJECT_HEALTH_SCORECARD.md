@@ -22,6 +22,19 @@ after CI passed on its commit, and a clean install from PyPI was checked. The
 3.10.1 lapse did not repeat. Under this scorecard's method, defects in code
 already graded, now fixed with regressions, hold a score rather than move it.
 
+A second December 1 pass, after ac0bf21 and 1c32d91 on `main` (not yet
+released), also holds every score. It closed the project's last two open drift
+alerts. A hashless `load_latest()` no longer returns another configuration's
+model. And the product can now measure what share of its errors a review band
+holds, and derive a band from labelled errors, instead of only a benchmark
+script doing so. Building that surfaced one more shipped defect: every human
+verdict recorded through the Workbench overwrote its pair's score with 0.0, and
+the threshold optimizer trained on those zeros. All three are fixed, each with
+a test confirmed to fail without the fix. They are defects in code already
+graded, so they hold scores. The new band functions add no new measurement:
+they have not yet been run on a benchmark, and the default band they flag
+still ships.
+
 The November 19 re-evaluation holds the score at **7.8**, with one dimension up
 and one down. Matching evidence rose: the LLM-judge table, the one published
 table that was not artifact-backed, was re-measured with every per-pair verdict
@@ -67,10 +80,10 @@ score is weighted by impact on correctness, trust, and production use.
 | Dimension | Weight | Score | Current evidence |
 |---|---:|---:|---|
 | Architecture and core design | 12% | **9.0** | Config-driven pipeline, pluggable blocking and clustering, shared services behind CLI/MCP/UI, native ArangoDB graph/vector paths |
-| Correctness and reliability | 12% | **8.8** | Binding human verdicts, null-safe scoring, configuration-hashed model loading, strict known-defect and conformance gates, degenerate-fit detection on both EM paths. This cycle fixed ten shipped defects, each with a mutation-checked regression. Among them: missing email/phone scored as disagreement; `compute` and `compute_detailed` diverged; EM accepted non-indicator input; hybrid blocking used near-exact PHRASE retrieval; the cascade treated suppressed edges as links; pipeline statistics reported 0 clustered entities; seeded FS training was not reproducible. Held, not raised: the review found them rather than a gate, and the same class remains (config silently ignores unknown keys; `load_latest` is hashless). Held again on November 19: five more shipped defects fixed with regressions (`AsyncERPipeline` could not complete a run; golden-record writers used different keys; BM25 silently turned a second `blocking.fields` entry into an exact-match filter; profiler-emitted algorithms did not take effect; `LLMMatchVerifier` recorded $0 for models litellm cannot price, so `max_cost_usd` never tripped, now priced from the provider's charge and failing closed, verified live). `fallback_provider` now warns that nothing acts on it |
-| Tests and mechanical verification | 12% | **8.8** | `make verify`: 2,000 passed, 8 skipped, 76.71% coverage against a 72% floor. New gates this cycle: README config, CLI, tool, backend and strategy tables checked against the objects that define them; published benchmark tables checked against committed artifacts; the secret scanner tested; strict fakes that enforce ArangoDB's naming rule. Up 0.1 because CI now actually runs these gates: it had failed at collection on every run from August 7 until 0b5212a. Held below 9 because the integration tests that prove recall and AQL semantics are not in CI, and nothing watched CI's own health for seven weeks. Held on November 19: the cost-accounting tests now run the real `litellm` pricing path instead of mocking the module, and the LLM and README Performance tables joined the conformance gate; against that, four tests passed locally and failed in CI for three pushes because they depended on the installed pytest and litellm versions, and nothing surfaced the red branch until a release failed. Held on December 1: three gates added, each watched failing under mutation. No GPL or AGPL licence may appear in anything a user installs, followed transitively; every third-party import under `src/` must be declared; and the version the package and CLI report must match the declared one. Not raised: they close holes a review found, and integration tests are still not in CI |
+| Correctness and reliability | 12% | **8.8** | Binding human verdicts, null-safe scoring, configuration-hashed model loading, strict known-defect and conformance gates, degenerate-fit detection on both EM paths. This cycle fixed ten shipped defects, each with a mutation-checked regression. Among them: missing email/phone scored as disagreement; `compute` and `compute_detailed` diverged; EM accepted non-indicator input; hybrid blocking used near-exact PHRASE retrieval; the cascade treated suppressed edges as links; pipeline statistics reported 0 clustered entities; seeded FS training was not reproducible. Held, not raised: the review found them rather than a gate, and the same class remains (config silently ignores unknown keys; `load_latest` was hashless until ac0bf21). Held again on November 19: five more shipped defects fixed with regressions (`AsyncERPipeline` could not complete a run; golden-record writers used different keys; BM25 silently turned a second `blocking.fields` entry into an exact-match filter; profiler-emitted algorithms did not take effect; `LLMMatchVerifier` recorded $0 for models litellm cannot price, so `max_cost_usd` never tripped, now priced from the provider's charge and failing closed, verified live). `fallback_provider` now warns that nothing acts on it. Held on December 1: a hashless `load_latest()` loaded whichever configuration's model was newest, and every Workbench verdict overwrote its pair's score with 0.0; both fixed with tests confirmed to fail without the fix (ac0bf21, 1c32d91) |
+| Tests and mechanical verification | 12% | **8.8** | `make verify`: 2,023 passed, 8 skipped, 76.90% coverage against a 72% floor. New gates this cycle: README config, CLI, tool, backend and strategy tables checked against the objects that define them; published benchmark tables checked against committed artifacts; the secret scanner tested; strict fakes that enforce ArangoDB's naming rule. Up 0.1 because CI now actually runs these gates: it had failed at collection on every run from August 7 until 0b5212a. Held below 9 because the integration tests that prove recall and AQL semantics are not in CI, and nothing watched CI's own health for seven weeks. Held on November 19: the cost-accounting tests now run the real `litellm` pricing path instead of mocking the module, and the LLM and README Performance tables joined the conformance gate; against that, four tests passed locally and failed in CI for three pushes because they depended on the installed pytest and litellm versions, and nothing surfaced the red branch until a release failed. Held on December 1: three gates added, each watched failing under mutation. No GPL or AGPL licence may appear in anything a user installs, followed transitively; every third-party import under `src/` must be declared; and the version the package and CLI report must match the declared one. Not raised: they close holes a review found, and integration tests are still not in CI |
 | Security and privacy | 12% | **7.4** | Optional API/WebSocket auth and rate limiting, AQL hardening, SPA containment. Fixed this cycle: arbitrary file write and temp-file read through the export routes; reviewer attribution spoofable by header; reviewer tokens unable to authenticate; the API key unscrubbed in provider error text; scanner blind spots over shipped directories; an sdist that shipped untracked worktree files. LLM masking is now configurable from the pipeline. Secure deployment still depends on configuration; the export fix shipped in 3.9.0 |
-| Matching quality and evaluation | 12% | **8.6** | Two public benchmark families covering both task shapes, B-cubed metrics, multi-level Fellegi–Sunter learned end to end, an explicit reference population for `u`, a measurable rule for choosing a scorer, and an oracle-bounded measurement of the LLM tier. Up 0.1 on September 29: the FEBRL and review-band tables became committed artifacts that reproduce to every digit and are test-checked against the docs. **Up 0.1 again (8.5 → 8.6) on November 19:** the LLM-judge table, the remaining exception, is now backed by all 200 per-pair verdicts per model, reproduced the September figures to within 0.005, and is test-checked; the reconstructed measurement script's abstention bug was found and fixed with tests. Two Leipzig FS tables still predate seeding |
+| Matching quality and evaluation | 12% | **8.6** | Two public benchmark families covering both task shapes, B-cubed metrics, multi-level Fellegi–Sunter learned end to end, an explicit reference population for `u`, a measurable rule for choosing a scorer, and an oracle-bounded measurement of the LLM tier. Up 0.1 on September 29: the FEBRL and review-band tables became committed artifacts that reproduce to every digit and are test-checked against the docs. **Up 0.1 again (8.5 → 8.6) on November 19:** the LLM-judge table, the remaining exception, is now backed by all 200 per-pair verdicts per model, reproduced the September figures to within 0.005, and is test-checked; the reconstructed measurement script's abstention bug was found and fixed with tests. Two Leipzig FS tables still predate seeding. Held on December 1: the band measurement moved from a benchmark script into the library (`learning.review_band`, identical output on 30 random datasets), with band derivation from labelled errors; no derived band has been benchmarked yet |
 | Steward Workbench and API UX | 10% | **7.3** | Binding edits, audit, threshold tuning, profiling, survivorship overrides, auth UX, and dark mode. Two advertised features never worked and now do: pipeline runs (the reserved `_er_pipeline_runs` name failed ERR 1208 in every database, taking run history and WebSocket progress with it) and export download. Up only 0.1, because MagicMock-based route tests passed throughout, and frontend and enterprise workflow coverage remain thin. Held on November 19: steward golden-record overrides, claimed implemented and tested, failed to survive a rebuild through the Workbench until ac6bbd8 unified the golden-record key |
 | Maintainability and debt | 10% | **6.5** | Good layering and deprecation discipline, offset by legacy exports, unwired strategies, oversized modules, 4,056 advisory flake8 findings (flat since August 6), and no clean mypy baseline. Held on November 19: `AsyncERPipeline` now wraps the sync pipeline instead of duplicating it, retiring one legacy path. Held on December 1: dependency declarations are now complete and test-enforced (six undeclared imports declared, two unused required dependencies dropped), and the version has one source instead of two; flake8 and mypy are unchanged |
 | Documentation and release discipline | 8% | **7.8** | Gains: the README is now gated against the code, and its main config example, which silently resolved the wrong collection, is fixed. Twenty broken links fixed; fabricated demo figures (99.5% precision, 250K records/s, a 50M-record deployment) replaced with measured ones; Foxx-era docs archived; nine PRD patches proposed. Held, not raised, because of lapses in the same period: CI red for seven weeks while docs said it ran the gates, the published 3.8.0 `[mcp]` extra broken by an unbounded dependency, and the September 22 scorecard grading code with live defects it had not looked for. **Down 0.2 (8.0 → 7.8) on November 19.** Gains: three releases (3.9.0, 3.10.0, 3.10.1) through the version gate, the remaining PRD patch accepted, the LLM table artifact-backed, the README Performance table gated, a diagram label from the retracted BM25 claim removed. Lapses: the gated README still shipped a Python quick start that raised `KeyError` and an unmeasured "1M records / ~3min" row; the README opened with "production-ready ... millions of records"; BENCHMARKS gave both ~17 and ~19 minutes for one run (the artifact says 1,160 s); and `v3.10.1` was tagged on a red commit, so the published package was built from a later commit (819295d, two test files different) than its tag. **Held on December 1.** Lapses found: every release through 3.10.1 declared two GPL dependencies in an Apache-2.0 package, and 3.9.0 through 3.10.1 reported their version as 3.8.0; an audit found both, not a gate. Gains: both fixed with mutation-checked gates, 3.10.2 tagged on a commit CI had passed (59a906d) and verified by a clean install from PyPI, the licensing rule accepted into the PRD (REQ-DEP-LICENSES), and `AGENTS.md`, the contributor guide that existed only in local checkouts, committed |
@@ -81,12 +94,12 @@ score is weighted by impact on correctness, trust, and production use.
 
 ## Verification snapshot
 
-- Python correctness gate: **pass** — 2,000 tests passed; critical lint, secret
+- Python correctness gate: **pass** — 2,023 tests passed; critical lint, secret
   scan, version consistency, wiring conformance, docs and published-results
   conformance, dependency licences and declarations, statistical quality floors,
   and the 72% coverage floor all passed on December 1, locally and in CI on
-  59a906d (Python 3.10–3.12), the commit 3.10.2 was published from.
-- Python coverage: **76.71%**.
+  1c32d91 (Python 3.10–3.12). 3.10.2 was published from 59a906d.
+- Python coverage: **76.90%**.
 - UI unit tests: not re-run locally this cycle; the UI contract and Playwright
   workflows passed in CI on 819295d. Last local count: 7 tests across 3 files.
 - UI production build: **pass**. Vite reports a large main bundle
@@ -161,6 +174,9 @@ Since the November 19 evaluation:
   AGPL out of the required dependencies and every runtime extra.
 - Every third-party import under `src/` is declared, and a gate keeps it so.
 - The package and CLI report the version that was released.
+- A persisted model is loaded only for the configuration it was trained under.
+- The product reports what share of its errors a review band holds and can
+  derive a band from labelled errors; a run on the unset default band says so.
 
 ## Current risk register
 
@@ -205,8 +221,10 @@ register can be read as a history rather than only a snapshot.
    tables, which predate seeded training.
 7. **Verification-tier defaults — P2 product constraint.** The LLM tier works
    with a competent model, and the provider docs now say that the local model
-   does not. The shipped 0.55–0.80 band still holds only 8.5% of errors; derive
-   it from the error distribution (PRD requirement REQ-L05, open drift alert).
+   does not. The shipped 0.55–0.80 band still holds only 8.5% of errors. Since
+   1c32d91 the product can measure a band and derive one from labelled errors
+   (REQ-L05, drift alert closed), and a run on the unset default logs that it
+   is unmeasured. Still open: the default itself, and a benchmarked derived band.
    `fallback_provider` left the shipped scope; the config still parses it and
    warns that it has no effect. Cost budgets now work for every model: a call
    nobody can price is reported as unknown and stops a `max_cost_usd` run.
@@ -233,6 +251,12 @@ register can be read as a history rather than only a snapshot.
   anywhere a user installs, and on any undeclared import.
 - **Wrong reported version.** `__version__` and `arango-er --version` derive from
   the declared version since 59a906d, and a test asks the running objects.
+- **Hashless model loading** *(REQ-MODEL-IDENTITY)*. `load_latest()` defaults to
+  the estimator's own configuration since ac0bf21.
+- **No product-side band evidence** *(REQ-L05)*. `learning.review_band` since
+  1c32d91; the benchmark script uses the same code.
+- **Human verdicts stored with score 0.0.** A correction keeps the pair's stored
+  score since 1c32d91.
 
 ### Closed since September 29
 

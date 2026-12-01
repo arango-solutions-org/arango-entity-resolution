@@ -14,7 +14,9 @@ MDM platforms lead in entity-centric operation, scale, and governance.
 
 Re-evaluated at 3.10.2 on December 1 with every score held. That release changed
 dependencies and the reported version, neither of which this scorecard grades;
-the edit-distance scores it computes are unchanged.
+the edit-distance scores it computes are unchanged. A second pass the same day,
+after 1c32d91 on `main`, also holds: review-band derivation is now in the
+library, but no derived band has been benchmarked.
 
 ## Capability scorecard
 
@@ -35,7 +37,7 @@ roadmap intent.
 | Graph-context / collective matching | 7% | **5** | OSS niche leader | Shared-neighbor/path evidence and collective fixpoint resolution are wired but opt-in and not proven at Senzing-class maturity or scale |
 | Graph embeddings | 4% | **4** | Prototype | Graph-embedding blocking exists, but the current DeepWalk/count-SVD implementation is bounded and not a production GraphSAGE/GNN path |
 | Enterprise clustering | 6% | **7** | Near parity architecture | GAE WCC plus multiple local backends and automatic selection are strong; default clustering remains WCC-centric |
-| LLM matcher tier | 5% | **7** | Partial parity, now measured | Uncertain-band verification, retries, budgets, and provider abstraction exist and are benchmarked: a competent frontier model is worth +0.25 accuracy on the ambiguous band for ~$4 per dataset, and the cheap tier equals the expensive one. The shipped 0.55–0.80 band still holds only 8.5% of errors; the provider docs now say the local model does not work here. The pipeline previously dropped the structured `llm:` config block and could not enable masking; both are now wired. Precision is the weak side — every model over-merges. Held on November 19: the table is now artifact-backed (600 per-pair verdicts, reproduced within 0.005), and the cost budget actually works. Until 780628d the verifier recorded $0 for any model litellm cannot price, including both measured hosted models, so the "budgets" this cell credited were inert for them; cost now comes from the provider's reported charge and an unpriced call stops a budgeted run. The band default is still the open gap |
+| LLM matcher tier | 5% | **7** | Partial parity, now measured | Uncertain-band verification, retries, budgets, and provider abstraction exist and are benchmarked: a competent frontier model is worth +0.25 accuracy on the ambiguous band for ~$4 per dataset, and the cheap tier equals the expensive one. The shipped 0.55–0.80 band still holds only 8.5% of errors; the provider docs now say the local model does not work here. The pipeline previously dropped the structured `llm:` config block and could not enable masking; both are now wired. Precision is the weak side — every model over-merges. Held on November 19: the table is now artifact-backed (600 per-pair verdicts, reproduced within 0.005), and the cost budget actually works. Until 780628d the verifier recorded $0 for any model litellm cannot price, including both measured hosted models, so the "budgets" this cell credited were inert for them; cost now comes from the provider's reported charge and an unpriced call stops a budgeted run. Held on December 1: since 1c32d91 a band can be measured and derived from labelled errors (`learning.review_band`), and a run on the unset default reports it as unmeasured. The default is unchanged and no derived band has been benchmarked, so the band remains the gap |
 | Privacy and governance | 5% | **5** | Behind | Masking is now configurable from the pipeline, reviewer attribution is bound to tokens, and exports are confined to a server-owned directory; all remain optional, and there is no default PII policy, erasure propagation, RBAC, or tenant isolation |
 | Benchmarks and regression evidence | 6% | **8** | Strong | Two public dataset families covering both task shapes, machine-readable artifacts, B-cubed, quality floors, an oracle-bounded LLM tier, and published negative results. The FEBRL and review-band tables are committed artifacts that reproduce to every digit (seeded training) and are test-checked against the docs; a table once had five of nine rows wrong, and a retraction note names the withdrawn figures. Held at 8. The LLM-judge table, one of the two reasons, is now artifact-backed and test-checked (November 16 re-run); the other remains: two Leipzig tables predate seeding. Also against it this cycle: BENCHMARKS quoted ~17 and ~19 minutes for the same run (the artifact says 1,160 s), corrected November 19 |
 | Candidate-generation scale | 10% | **6** | Behind | BM25 executes in adaptive chunks sized to a wall-clock budget, verified at 66,879 records against the default client timeout it previously exceeded, with a streaming `iter_candidates()` path available; the batch path still materializes pairs client-side, and nothing above ~67k is evidenced against Splink's 100M+ Spark/Athena claims |
@@ -146,7 +148,7 @@ auto-select between the two.
 - That the shipped 0.55–0.80 verification band is suitable as a default. On the
   one dataset measured it contains 8.5% of the matcher's errors; a wider band
   reaches 61%. The band should be placed from the error distribution, not
-  assumed.
+  assumed. Since 1c32d91 a run using it says so.
 - Enterprise MDM readiness before RBAC, tenant isolation, immutable audit,
   deployment packaging, telemetry, and lifecycle operations exist.
 - Production GraphSAGE/GNN matching; current graph embeddings are a bounded
@@ -177,8 +179,10 @@ to 6.3. The remaining list is reordered accordingly.
    bridge-edge repair path with hard-identifier vetoes and benchmarked policies.
 6. **Derive the verification band from the error distribution.** The cascade is
    now benchmarked; what it showed is that the fixed default band is nearly
-   inert. Place it the way thresholds are already placed — from the data — and
-   report what share of errors a band contains before routing anything to it.
+   inert. Measuring and deriving a band is in the library since 1c32d91
+   (`learning.review_band`). Remaining: run the derivation on both benchmark
+   families and publish the derived bands' oracle gain, then decide whether the
+   pipeline should derive the band itself when labels exist.
 7. **Express hard identifiers in scoring.** There is no way to say "two records
    grounding to different canonical IDs cannot merge." That conflicting-identifier
    veto is worth more than any positive grounding bonus, and it is the missing
