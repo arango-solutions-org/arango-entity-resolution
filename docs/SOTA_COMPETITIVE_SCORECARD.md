@@ -1,7 +1,7 @@
 # State-of-the-Art and Competitive Scorecard
 
-**Evaluated:** November 19, 2026  
-**Release baseline:** `v3.10.1`  
+**Evaluated:** December 1, 2026  
+**Release baseline:** `v3.10.2`  
 **Overall competitive score:** **6.3/10 — differentiated mid-tier contender**
 
 The project now has one of the broadest **open, graph-native ER toolkits** rather
@@ -11,6 +11,10 @@ behavior: Splink remains ahead in probabilistic *tooling* — interactive model
 diagnostics and proven scale — though the modeling itself is now near parity;
 Zingg leads in learned blocking and active learning; and Senzing/AWS/commercial
 MDM platforms lead in entity-centric operation, scale, and governance.
+
+Re-evaluated at 3.10.2 on December 1 with every score held. That release changed
+dependencies and the reported version, neither of which this scorecard grades;
+the edit-distance scores it computes are unchanged.
 
 ## Capability scorecard
 
