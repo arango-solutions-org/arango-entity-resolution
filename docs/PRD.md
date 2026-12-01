@@ -325,6 +325,7 @@ that directory contains. Unknown request fields are rejected rather than ignored
 - **Extensibility**: Preserve room for future GraphRAG, geospatial, and graph-learning additions
 - **Performance Portability**: Support cross-platform GPU acceleration for embedding-heavy workloads on Apple Silicon and Linux with deterministic CPU fallback behavior
 - **Python Runtime**: Supported and CI-tested on Python **3.10–3.12** (`requires-python >= 3.10`)
+- **Distribution and Licensing**: The package is Apache-2.0. Nothing a user installs with it, whether a required dependency or a runtime extra, followed transitively, may carry a GPL or AGPL licence (LGPL is acceptable). Every third-party package imported under `src/` is declared, either as a required dependency or in the extra whose feature needs it. `tests/test_dependency_licenses.py` enforces both
 - **Platform Baseline**: ArangoDB **3.12+** is the supported baseline. Vector / ANN blocking **requires** the native 3.12 vector index (`APPROX_NEAR_COSINE`); brute-force vector search is intentionally not supported, so vector features are unavailable on ArangoDB 3.11 and earlier. Non-vector capabilities (exact/BM25/LSH/graph blocking, similarity, clustering, golden records) do not require 3.12.
 
 ---
@@ -441,4 +442,4 @@ The current product is successful when users can:
 
 ---
 
-**Last Updated:** October 21, 2026
+**Last Updated:** December 1, 2026
