@@ -175,6 +175,24 @@ class TestFindDuplicates:
         assert cfg.active_learning.high_threshold == 0.82
         assert result["ok"] is True
         assert result["er_options_schema_version"] == "1.0"
+        assert cfg.active_learning.band_is_default is False
+
+    @patch("entity_resolution.core.configurable_pipeline.ConfigurableERPipeline")
+    @patch("entity_resolution.mcp.tools.pipeline._get_db")
+    def test_find_duplicates_without_a_band_reports_the_default(self, mock_get_db, mock_pipeline_cls):
+        """REQ-L05: an MCP run that names no band uses the default *as* the default,
+        so the pipeline reports and warns about it rather than calling it configured."""
+        from entity_resolution.mcp.tools.pipeline import run_find_duplicates
+
+        mock_get_db.return_value = MagicMock()
+        mock_pipeline_cls.return_value.run.return_value = {"ok": True}
+        run_find_duplicates(
+            host="localhost", port=8529, username="root", password="pass", database="test",
+            collection="companies", fields=["name"], enable_active_learning=True,
+        )
+        cfg = mock_pipeline_cls.call_args.kwargs["config"]
+        assert cfg.active_learning.band_is_default is True
+        assert (cfg.active_learning.low_threshold, cfg.active_learning.high_threshold) == (0.55, 0.80)
 
     @patch("entity_resolution.core.configurable_pipeline.ConfigurableERPipeline")
     @patch("entity_resolution.mcp.tools.pipeline._has_any_edges")

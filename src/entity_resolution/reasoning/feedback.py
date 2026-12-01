@@ -35,6 +35,8 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from entity_resolution.learning.review_band import DEFAULT_REVIEW_BAND
+
 logger = logging.getLogger(__name__)
 
 _FEEDBACK_COLLECTION = "er_llm_feedback"
@@ -50,7 +52,7 @@ class FeedbackStore:
 
     Each verdict document contains:
     - ``key_a``, ``key_b`` — entity keys (or content hashes for new records)
-    - ``score`` — original similarity score
+    - ``score`` — the pair's similarity score when judged, or ``None`` if unknown
     - ``decision`` — "match" | "no_match"
     - ``confidence`` — LLM self-reported confidence
     - ``source`` — "llm" | "human"
@@ -77,7 +79,7 @@ class FeedbackStore:
         self,
         record_a: Dict[str, Any],
         record_b: Dict[str, Any],
-        score: float,
+        score: Optional[float],
         decision: str,
         confidence: float,
         *,
@@ -89,17 +91,13 @@ class FeedbackStore:
         """Persist a verdict.  Returns the document ``_key``."""
         key_a = record_a.get("_key") or _content_hash(record_a)
         key_b = record_b.get("_key") or _content_hash(record_b)
-
-        # Deterministic key so re-runs don't duplicate
-        pair_hash = hashlib.md5(
-            f"{min(key_a, key_b)}|{max(key_a, key_b)}".encode()
-        ).hexdigest()
+        pair_hash = _pair_key(key_a, key_b)
 
         doc = {
             "_key": pair_hash,
             "key_a": key_a,
             "key_b": key_b,
-            "score": round(score, 4),
+            "score": round(score, 4) if score is not None else None,
             "decision": decision,
             "confidence": round(confidence, 4),
             "source": source,
@@ -118,11 +116,22 @@ class FeedbackStore:
         key_b: str,
         correct_decision: str,
         *,
-        score: float = 0.0,
+        score: Optional[float] = None,
         confidence: float = 1.0,
         reviewer: Optional[str] = None,
     ) -> str:
-        """Override a verdict with a human-confirmed label."""
+        """Override a verdict with a human-confirmed label.
+
+        ``score`` defaults to the score already stored for the pair. Through
+        3.10.2 it defaulted to 0.0, and no caller passed it, so every human
+        verdict from the Workbench replaced the score the pair was judged at
+        with 0.0: the threshold optimizer trained on those zeros, and the
+        verdicts were useless for measuring where a band's errors are. A pair
+        with no earlier verdict is stored with ``score: None`` (unknown).
+        """
+        if score is None:
+            existing = self.db.collection(self.collection).get(_pair_key(key_a, key_b))
+            score = (existing or {}).get("score")
         return self.save(
             {"_key": key_a},
             {"_key": key_b},
@@ -295,7 +304,9 @@ class ThresholdOptimizer:
         ``sample_count``.  If there aren't enough samples yet, returns
         the defaults.
         """
-        verdicts = self.store.all_verdicts()
+        # A verdict without a score (a human label on a pair never scored here)
+        # says nothing about where on the score axis matches start.
+        verdicts = [v for v in self.store.all_verdicts() if v.get("score") is not None]
         if len(verdicts) < self.min_samples:
             logger.info(
                 "ThresholdOptimizer: only %d samples (need %d) — using defaults",
@@ -303,8 +314,8 @@ class ThresholdOptimizer:
                 self.min_samples,
             )
             return {
-                "low_threshold": 0.55,
-                "high_threshold": 0.80,
+                "low_threshold": DEFAULT_REVIEW_BAND[0],
+                "high_threshold": DEFAULT_REVIEW_BAND[1],
                 "sample_count": len(verdicts),
                 "optimized": False,
                 "reason": f"Need {self.min_samples} samples, have {len(verdicts)}",
@@ -361,8 +372,8 @@ class ThresholdOptimizer:
 
         if not match_scores or not no_match_scores:
             return {
-                "low_threshold": 0.55,
-                "high_threshold": 0.80,
+                "low_threshold": DEFAULT_REVIEW_BAND[0],
+                "high_threshold": DEFAULT_REVIEW_BAND[1],
                 "sample_count": n,
                 "optimized": False,
                 "reason": "Not enough positive and negative examples",
@@ -482,6 +493,7 @@ class AdaptiveLLMVerifier:
         if result.get("optimized"):
             self.verifier.low_threshold = result["low_threshold"]
             self.verifier.high_threshold = result["high_threshold"]
+            self.verifier.band_source = "feedback"
             logger.info(
                 "AdaptiveLLMVerifier: updated thresholds low=%.3f high=%.3f (%d samples)",
                 result["low_threshold"],
@@ -502,6 +514,11 @@ class AdaptiveLLMVerifier:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _pair_key(key_a: str, key_b: str) -> str:
+    """Deterministic, order-independent verdict key, so re-runs do not duplicate."""
+    return hashlib.md5(f"{min(key_a, key_b)}|{max(key_a, key_b)}".encode()).hexdigest()
+
 
 def _content_hash(record: Dict[str, Any]) -> str:
     """Stable hash of record content for records without a _key."""

@@ -7,7 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `entity_resolution.learning.review_band` (PRD REQ-L05): the product can now
+  report what share of its errors fall inside an LLM/human review band.
+  `measure_review_bands(scores, labels, threshold)` gives each candidate band's
+  pair count, error share and the F1 a perfect adjudicator would reach;
+  `select_review_band(...)` derives the narrowest band holding a target share
+  of the labelled errors, and declines with a warning when fewer than 20 have a
+  score; `labelled_scores_from_feedback(store)` builds the input from human
+  verdicts. `scripts/measure_review_band.py` now produces the published band
+  table through the same code (identical output on 30 synthetic datasets).
+- `LLMMatchVerifier.review_band()` reports the band in use and whether it is
+  the unmeasured default, configured, or derived from feedback. A pipeline run
+  that uses the default logs a warning and records it under
+  `active_learning.review_band`.
+
+### Fixed
+
+- `FeedbackStore.record_human_correction()` stored `score: 0.0` unless the
+  caller passed a score, and neither Workbench verdict route did, so every human
+  verdict erased the score its pair was judged at. `ThresholdOptimizer` trained
+  on those zeros. A correction now keeps the stored score; a pair with no
+  earlier verdict is stored with `score: None`, which the optimizer skips.
+
 ### Changed
+
+- `active_learning.low_threshold`/`high_threshold` (and the MCP
+  `active_learning_*_threshold` arguments) are unset by default instead of
+  0.55/0.80. The band applied is the same, but it is now reported as the
+  default rather than as a choice, and `to_dict()` no longer writes it back.
 
 - `ModelParameterEstimator.load_latest()` without a hash now loads only a model
   trained under the estimator's own configuration (`configuration_hash()`).

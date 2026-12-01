@@ -1061,8 +1061,8 @@ class ActiveLearningConfig:
         feedback_collection: Optional[str] = None,
         refresh_every: int = 100,
         model: Optional[str] = None,
-        low_threshold: float = 0.55,
-        high_threshold: float = 0.80,
+        low_threshold: Optional[float] = None,
+        high_threshold: Optional[float] = None,
         optimizer_target_precision: float = 0.95,
         optimizer_min_samples: int = 20,
         llm: Optional[LLMProviderConfig] = None,
@@ -1072,8 +1072,13 @@ class ActiveLearningConfig:
         self.feedback_collection = feedback_collection
         self.refresh_every = refresh_every
         self.model = model
-        self.low_threshold = low_threshold
-        self.high_threshold = high_threshold
+        # Unset means the verifier's default band, which has no evidence behind
+        # it (PRD REQ-L05); band_is_default lets the pipeline say so.
+        from ..learning.review_band import DEFAULT_REVIEW_BAND
+
+        self.band_is_default = low_threshold is None and high_threshold is None
+        self.low_threshold = DEFAULT_REVIEW_BAND[0] if low_threshold is None else low_threshold
+        self.high_threshold = DEFAULT_REVIEW_BAND[1] if high_threshold is None else high_threshold
         self.optimizer_target_precision = optimizer_target_precision
         self.optimizer_min_samples = optimizer_min_samples
         self.llm = llm
@@ -1098,8 +1103,8 @@ class ActiveLearningConfig:
             feedback_collection=config_dict.get('feedback_collection'),
             refresh_every=config_dict.get('refresh_every', 100),
             model=config_dict.get('model'),
-            low_threshold=config_dict.get('low_threshold', 0.55),
-            high_threshold=config_dict.get('high_threshold', 0.80),
+            low_threshold=config_dict.get('low_threshold'),
+            high_threshold=config_dict.get('high_threshold'),
             optimizer_target_precision=config_dict.get('optimizer_target_precision', 0.95),
             optimizer_min_samples=config_dict.get('optimizer_min_samples', 20),
             llm=llm,
@@ -1111,8 +1116,6 @@ class ActiveLearningConfig:
         result: Dict[str, Any] = {
             'enabled': self.enabled,
             'refresh_every': self.refresh_every,
-            'low_threshold': self.low_threshold,
-            'high_threshold': self.high_threshold,
             'optimizer_target_precision': self.optimizer_target_precision,
             'optimizer_min_samples': self.optimizer_min_samples,
         }
@@ -1124,6 +1127,11 @@ class ActiveLearningConfig:
             result['llm'] = self.llm.to_dict()
         if self.mask_fields:
             result['mask_fields'] = list(self.mask_fields)
+        # Only a chosen band round-trips; writing the default back out would
+        # turn "nobody chose this" into an explicit setting.
+        if not self.band_is_default:
+            result['low_threshold'] = self.low_threshold
+            result['high_threshold'] = self.high_threshold
         return result
 
     def validate(self) -> List[str]:

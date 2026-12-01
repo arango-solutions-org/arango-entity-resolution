@@ -371,7 +371,9 @@ async def current_thresholds(
     fb_coll = _feedback_collection(collection)
 
     if not db.has_collection(fb_coll):
-        return {"low_threshold": 0.55, "high_threshold": 0.80, "source": "default"}
+        from entity_resolution.learning.review_band import DEFAULT_REVIEW_BAND
+
+        return {"low_threshold": DEFAULT_REVIEW_BAND[0], "high_threshold": DEFAULT_REVIEW_BAND[1], "source": "default"}
 
     store = FeedbackStore(db, collection=fb_coll)
     optimizer = ThresholdOptimizer(store)

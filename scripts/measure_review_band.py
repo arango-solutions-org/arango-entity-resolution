@@ -41,47 +41,33 @@ bench = importlib.util.module_from_spec(_spec)
 sys.modules["bench"] = bench
 _spec.loader.exec_module(bench)
 
+from entity_resolution.learning.review_band import CANDIDATE_BANDS, measure_review_bands  # noqa: E402
+
 Pair = Tuple[str, str]
 
 #: The shipped LLMMatchVerifier band first, then progressively wider ones.
-BANDS: List[Tuple[float, float]] = [(0.55, 0.80), (0.40, 0.90), (0.30, 0.95), (0.20, 1.01), (0.0, 1.01)]
-
-
-def _prf(pred: Set[Pair], truth: Set[Pair]) -> Dict[str, float]:
-    tp = len(pred & truth)
-    p = tp / len(pred) if pred else 0.0
-    r = tp / len(truth) if truth else 0.0
-    # Unrounded: a delta of two rounded F1s can be off by one in the last digit.
-    return {"precision": p, "recall": r, "f1": 2 * p * r / (p + r) if (p + r) else 0.0}
-
-
-def _r4(metrics: Dict[str, float]) -> Dict[str, float]:
-    return {k: round(v, 4) for k, v in metrics.items()}
+BANDS: List[Tuple[float, float]] = list(CANDIDATE_BANDS)
 
 
 def measure(scored, truth: Set[Pair]) -> Dict:
-    by_pair = {(a, b) if a < b else (b, a): s for a, b, s in scored}
-    best, _curve = bench.sweep_thresholds(scored, truth)
-    thr = best["threshold"]
-    pred = {p for p, s in by_pair.items() if s >= thr}
-    base = _prf(pred, truth)
-    errors = (pred - truth) | (truth - pred)
+    """The published band table, computed by the library the product uses.
 
-    bands = []
-    for lo, hi in BANDS:
-        in_band = {p for p, s in by_pair.items() if lo <= s < hi}
-        oracle = _prf((pred - in_band) | (in_band & truth), truth)
-        bands.append({
-            "band": [lo, hi],
-            "pairs": len(in_band),
-            "true_pairs": len(in_band & truth),
-            "error_share": round(len(errors & in_band) / len(errors), 4) if errors else 0.0,
-            "oracle_f1": round(oracle["f1"], 4),
-            "oracle_delta_f1": round(oracle["f1"] - base["f1"], 4),
-        })
-    return {"best_threshold": thr, "baseline": _r4(base),
-            "errors": {"false_positives": len(pred - truth), "false_negatives": len(truth - pred)},
-            "bands": bands}
+    Every scored pair is labelled (in ``truth`` or not), and every true pair is
+    labelled a match, so blocking misses count as errors no band can reach.
+    """
+    best, _curve = bench.sweep_thresholds(scored, truth)
+    labels = {(a, b): ((a, b) in truth or (b, a) in truth) for a, b, _s in scored}
+    labels.update({p: True for p in truth})
+    report = measure_review_bands(scored, labels, best["threshold"], bands=BANDS)
+    return {
+        "best_threshold": best["threshold"],
+        "baseline": {k: round(v, 4) for k, v in report.baseline.items()},
+        "errors": {"false_positives": report.false_positives, "false_negatives": report.false_negatives},
+        "bands": [
+            {k: v for k, v in b.to_dict().items() if k not in ("labelled_pairs", "errors_in_band")}
+            for b in report.bands
+        ],
+    }
 
 
 def main() -> int:

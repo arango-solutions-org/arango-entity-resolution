@@ -1,10 +1,18 @@
 """
 LLM-powered match verification for ambiguous entity pairs.
 
-When the similarity score falls in an uncertain range (default 0.55–0.80),
-this verifier calls an LLM via litellm to make a binary match/no-match
-decision.  This dramatically improves precision for hard cases like
-nicknames, abbreviated company names, and varied address formats.
+When the similarity score falls in an uncertain band ``[low, high)``, this
+verifier calls an LLM via litellm for a match/no-match decision. What that is
+worth depends on the band holding the matcher's errors, and on the model.
+Measured on Amazon-Google (docs/BENCHMARKS.md), a competent hosted model gained
++0.25 accuracy on the ambiguous pairs, the local model scored below the plain
+threshold, and precision was every model's weak side.
+
+The default band, 0.55-0.80, was never derived from data: on Amazon-Google it
+held 8.5% of the errors, against 61% for 0.30-0.95. Derive a band from labelled
+pairs with :func:`entity_resolution.learning.review_band.select_review_band`,
+or check one with ``measure_review_bands``. :meth:`LLMMatchVerifier.review_band`
+reports whether the band in use is that default.
 
 Supports any litellm-compatible model:
     openrouter/google/gemini-2.0-flash
@@ -101,9 +109,12 @@ class LLMMatchVerifier:
         or "openai/gpt-4o".  Defaults to OPENROUTER_MODEL env var, falling
         back to "openrouter/google/gemini-2.0-flash".
     low_threshold:
-        Pairs with scores **below** this are accepted as no_match without LLM.
+        Pairs scoring **below** this are accepted as no_match without an LLM
+        call. Defaults to 0.55, from :data:`DEFAULT_REVIEW_BAND`.
     high_threshold:
-        Pairs with scores **above** this are accepted as match without LLM.
+        Pairs scoring **at or above** this are accepted as match without an LLM
+        call. Defaults to 0.80. Leaving both unset uses the unmeasured default
+        band, and :meth:`review_band` says so.
     entity_type:
         Human-readable entity type for the prompt (e.g. "company", "person").
     api_key:
@@ -113,8 +124,8 @@ class LLMMatchVerifier:
     def __init__(
         self,
         model: Optional[str] = None,
-        low_threshold: float = 0.55,
-        high_threshold: float = 0.80,
+        low_threshold: Optional[float] = None,
+        high_threshold: Optional[float] = None,
         entity_type: str = "entity",
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
@@ -125,8 +136,13 @@ class LLMMatchVerifier:
         max_response_tokens: int = _DEFAULT_MAX_RESPONSE_TOKENS,
     ) -> None:
         self.model = model or os.getenv("OPENROUTER_MODEL", "openrouter/google/gemini-2.0-flash")
-        self.low_threshold = low_threshold
-        self.high_threshold = high_threshold
+        from ..learning.review_band import DEFAULT_REVIEW_BAND
+
+        self.low_threshold = DEFAULT_REVIEW_BAND[0] if low_threshold is None else low_threshold
+        self.high_threshold = DEFAULT_REVIEW_BAND[1] if high_threshold is None else high_threshold
+        #: "default" (the unmeasured band), "configured", or "feedback" once
+        #: AdaptiveLLMVerifier has replaced it from verdicts.
+        self.band_source = "default" if low_threshold is None and high_threshold is None else "configured"
         self.entity_type = entity_type
         self.api_key = api_key or os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY")
         self.base_url = base_url
@@ -228,6 +244,15 @@ class LLMMatchVerifier:
                 "latency_ms": None,
                 "error": self._scrub(str(exc)),
             }
+
+    def review_band(self) -> Dict[str, Any]:
+        """The band in use and where it came from.
+
+        ``source`` is ``"default"`` when nobody chose the band. That band has
+        no evidence behind it (PRD REQ-L05), so callers report it as such
+        rather than as a band suited to their data.
+        """
+        return {"low": self.low_threshold, "high": self.high_threshold, "source": self.band_source}
 
     def needs_verification(self, score: float) -> bool:
         """Return True if the score falls in the uncertain range."""

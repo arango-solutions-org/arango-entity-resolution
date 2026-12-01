@@ -43,8 +43,8 @@ def run_find_duplicates(
     feedback_collection: str | None = None,
     active_learning_refresh_every: int = 100,
     active_learning_model: str | None = None,
-    active_learning_low_threshold: float = 0.55,
-    active_learning_high_threshold: float = 0.80,
+    active_learning_low_threshold: Optional[float] = None,
+    active_learning_high_threshold: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Run the full blocking → similarity → edge-creation → clustering pipeline

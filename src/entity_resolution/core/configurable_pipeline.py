@@ -1083,7 +1083,17 @@ class ConfigurableERPipeline:
             'llm_calls': 0,
             'score_overrides': 0,
             'feedback_collection': verifier.store.collection,
+            'review_band': verifier.verifier.review_band(),
         }
+        if verifier.verifier.band_source == "default":
+            # PRD REQ-L05: the default band must not pass as suited to the data.
+            self.logger.warning(
+                "LLM review band %.2f-%.2f is the unmeasured default: on "
+                "Amazon-Google it held 8.5%% of the matcher's errors. Set "
+                "active_learning.low_threshold/high_threshold from labelled pairs "
+                "(entity_resolution.learning.review_band.select_review_band).",
+                verifier.verifier.low_threshold, verifier.verifier.high_threshold,
+            )
         if getattr(self, "_llm_healthcheck", None) is not None:
             self._active_learning_stats['healthcheck'] = self._llm_healthcheck
 
@@ -1134,8 +1144,10 @@ class ConfigurableERPipeline:
             feedback_store=store,
             refresh_every=cfg.refresh_every,
             model=cfg.effective_model_string(),
-            low_threshold=cfg.low_threshold,
-            high_threshold=cfg.high_threshold,
+            # None keeps the verifier's own default *and* its record that the
+            # band is the default, which the run report then states.
+            low_threshold=None if cfg.band_is_default else cfg.low_threshold,
+            high_threshold=None if cfg.band_is_default else cfg.high_threshold,
             entity_type=self.config.entity_type,
             optimizer_target_precision=cfg.optimizer_target_precision,
             optimizer_min_samples=cfg.optimizer_min_samples,
