@@ -284,37 +284,26 @@ INDUSTRY_CONSTANTS = {
     }
 }
 
-# Version Information
-# v3.1.2: Current release
-#   - Includes Entity Resolution Enrichments (TypeCompatibilityFilter, etc.)
-#   - Standalone enrichment modules with lazy config loading
-# v3.1.0-stable: Historical production identifier (used for 3.1.0 release)
-# v3.0.0-stable: Previous production identifier
-#   - Includes AddressERService, CrossCollectionMatchingService
-#   - Vector search (EmbeddingService, VectorBlockingStrategy)
-#   - WCC performance optimization (40-100x speedup)
-#   - HybridBlockingStrategy, GeographicBlockingStrategy
-#   - All services extracted from customer projects
-# See VERSION_HISTORY.md for detailed version timeline
+# Single source of version truth — hatchling reads this via regex in pyproject.toml.
+# To release a new version: bump this string (scripts/check_version_consistency.py
+# lists the documents that must agree), then create a GitHub Release. The
+# publish.yml workflow will build and upload to PyPI automatically.
+__version__ = "3.10.2"
+
+# Derived, never hand-edited. It used to be a second copy, which stayed at 3.8.0
+# through the 3.9.0, 3.10.0 and 3.10.1 releases, so `entity_resolution.__version__`
+# and `arango-er --version` reported 3.8.0 while PyPI served 3.10.1.
+_major, _minor, _patch = __version__.split("-", 1)[0].split(".")
 VERSION_INFO = {
-    'major': 3,
-    'minor': 8,
-    'patch': 0,
-    'release': ''
+    'major': int(_major),
+    'minor': int(_minor),
+    'patch': int(_patch),
+    'release': __version__.split("-", 1)[1] if "-" in __version__ else '',
 }
 
-# Single source of version truth — hatchling reads this via regex in pyproject.toml.
-# To release a new version: bump VERSION_INFO above AND this string, then create a
-# GitHub Release. The publish.yml workflow will build and upload to PyPI automatically.
-__version__ = "3.10.1"
-
 def get_version_string() -> str:
-    """Get formatted version string"""
-    v = VERSION_INFO
-    version = f"{v['major']}.{v['minor']}.{v['patch']}"
-    if v['release']:
-        version = f"{version}-{v['release']}"
-    return version
+    """The package version, as declared by ``__version__``."""
+    return __version__
 
 def get_database_url(host: str = None, port: int = None) -> str:
     """Get formatted database URL"""
