@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `ModelParameterEstimator.load_latest()` without a hash now loads only a model
+  trained under the estimator's own configuration (`configuration_hash()`).
+  Before, it returned the newest model under *any* configuration, so after a
+  config change it silently handed back m/u learned for a different field set
+  or different agreement thresholds. When the configuration has no model it
+  returns `None` and logs which configurations do. To load another
+  configuration's model, pass its hash (see `list_model_configurations()`).
+  The pipeline always passed the hash and is unaffected. Closes drift alert
+  REQ-MODEL-IDENTITY.
+
 ## [3.10.2] - 2026-12-01
 
 ### Changed

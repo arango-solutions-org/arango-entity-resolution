@@ -74,9 +74,9 @@ def test_estimate_persist_and_term_frequencies(estimation_fixture):
     assert out["version"] == 1
 
     # Params persisted and reloadable.
-    # Pass the config hash: hashless load_latest() ties on created_at
-    # (second precision) and is genuinely ambiguous when another model
-    # exists, which made this suite intermittently fail.
+    # Through 3.10.2 a hashless load_latest() returned the newest model under
+    # any configuration, which made this suite intermittently fail; it now
+    # defaults to the estimator's own hash, passed here explicitly anyway.
     latest = estimator.load_latest(estimator.configuration_hash())
     assert latest["version"] == 1
     assert latest["fields"] == ["name", "city"]
