@@ -78,7 +78,8 @@ passing lint check on a broken feature is a failure.
 Everything has a place. Size limits: source 1500 lines, tests 2000, config 500,
 docs 1000 — past that, split. Split also when you cannot find things without
 searching or the file holds unrelated concerns. Placement: shared types in the
-core/types module, tests beside their source (except E2E), configs in `config/`,
+core/types module; Python tests in `tests/` (named `test_<module>.py`), UI unit tests
+beside their source in `ui/src/` and UI E2E tests in `ui/e2e/`; configs in `config/`,
 scripts in `scripts/` — not the repo root. Each module should have one
 responsibility, a minimal public API, hidden internals, and be independently
 testable. A new developer should be able to find any file from what it does,
