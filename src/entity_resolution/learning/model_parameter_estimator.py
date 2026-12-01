@@ -752,39 +752,39 @@ class ModelParameterEstimator:
         return term_frequency_tables_from_docs(docs)
 
     def load_latest(self, chash: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Load the most recent model parameters, optionally for one config.
+        """Load the highest-versioned model for one configuration.
 
-        With ``chash``, returns the highest version for that configuration.
+        ``chash`` defaults to this estimator's own :meth:`configuration_hash`,
+        so a model is only ever returned for the comparisons it was trained
+        under. Pass another configuration's hash (see
+        :meth:`list_model_configurations`) to load that model deliberately.
 
-        Without it, returns the most recently **created** model. Sorting by
-        ``version`` alone is ambiguous across configurations: each config hash
-        starts its own version sequence at 1, so several models can share
-        ``version == 1`` and the winner is whichever the storage engine happens
-        to return. That silently hands back a model trained under a *different*
-        field set and agreement thresholds than the caller is scoring with —
-        which is not a hypothetical, since retraining after any config change
-        produces exactly this state.
-
-        Prefer passing ``chash`` (see :func:`config_hash`) whenever the
-        configuration is known; it is the only way to guarantee the parameters
-        match the comparisons being made.
+        Returns ``None`` when the configuration has no model. Through 3.10.2 a
+        call without ``chash`` returned the most recently created model under
+        *any* configuration, so retraining after a config change handed back
+        m/u estimated under a different field set or agreement thresholds, and
+        nothing said so. A model's configuration is part of its identity.
         """
         if not self.db.has_collection(self.model_collection):
             return None
-        bind: Dict[str, Any] = {"@col": self.model_collection}
-        if chash:
-            bind["h"] = chash
-            query = (
-                "FOR d IN @@col FILTER d.config_hash == @h "
-                "SORT d.version DESC LIMIT 1 RETURN d"
-            )
-        else:
-            query = (
-                "FOR d IN @@col SORT d.created_at DESC, d.version DESC "
-                "LIMIT 1 RETURN d"
-            )
-        cursor = self.db.aql.execute(query, bind_vars=bind)
-        return next(iter(cursor), None)
+        explicit = bool(chash)
+        chash = chash or self.configuration_hash()
+        cursor = self.db.aql.execute(
+            "FOR d IN @@col FILTER d.config_hash == @h "
+            "SORT d.version DESC LIMIT 1 RETURN d",
+            bind_vars={"@col": self.model_collection, "h": chash},
+        )
+        doc = next(iter(cursor), None)
+        if doc is None and not explicit:
+            others = [c.get("config_hash") for c in self.list_model_configurations()]
+            if others:
+                logger.warning(
+                    "No model trained under this estimator's configuration (%s); "
+                    "models exist for %d other configuration(s): %s. They are not "
+                    "used: retrain, or pass a hash to load_latest() explicitly.",
+                    chash, len(others), ", ".join(map(str, others)),
+                )
+        return doc
 
     # ------------------------------------------------------------------
     # Orchestration

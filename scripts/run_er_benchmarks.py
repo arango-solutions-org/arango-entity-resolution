@@ -677,11 +677,11 @@ def train_fs_model(
         # sample, and so a slightly different model, on every run.
         random_pair_seed=args.fs_sample_seed,
     )
-    # Train fresh: models persist across runs, and load_latest() sorts by version
-    # across ALL config hashes. Each distinct configuration starts its own
-    # version sequence at 1, so with several configs present a bare
-    # load_latest() can return a different config's v1 — which silently made
-    # every agreement-threshold setting produce identical results.
+    # Train fresh: models persist across runs, so a model left by an earlier
+    # run of the same configuration (on other data or another seed) would
+    # otherwise be the one loaded. Through 3.10.2 a bare load_latest() could
+    # even return a different configuration's model, which once made every
+    # agreement-threshold setting produce identical results.
     for name in ("er_model_params", "er_term_frequencies"):
         if db.has_collection(name):
             db.delete_collection(name)
