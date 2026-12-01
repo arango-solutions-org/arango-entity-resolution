@@ -33,7 +33,7 @@ class BatchSimilarityService:
     
     Supported algorithms:
     - jaro_winkler: Best for names and addresses (jellyfish)
-    - levenshtein: Edit distance (python-Levenshtein)
+    - levenshtein: Edit distance (rapidfuzz)
     - jaccard: Set-based similarity
     - custom: Provide your own callable
     

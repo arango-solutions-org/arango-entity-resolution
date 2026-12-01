@@ -7,7 +7,7 @@ for faster CPU inference.
 
 Requires ``optimum`` and ``onnx``::
 
-    pip install optimum[onnxruntime] onnx
+    pip install 'arango-entity-resolution[onnx-export]'
 
 Example::
 
@@ -62,7 +62,7 @@ def export_model(
     except ImportError as exc:
         raise ImportError(
             "optimum[onnxruntime] is required for ONNX model export. "
-            "Install with: pip install optimum[onnxruntime] onnx"
+            "Install with: pip install 'arango-entity-resolution[onnx-export]'"
         ) from exc
 
     from transformers import AutoTokenizer

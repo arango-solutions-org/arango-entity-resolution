@@ -578,3 +578,19 @@ def test_compute_and_compute_detailed_agree(handle_nulls, doc1, doc2):
         handle_nulls=handle_nulls,
     )
     assert sim.compute_detailed(doc1, doc2)["overall_score"] == sim.compute(doc1, doc2)
+
+
+@pytest.mark.parametrize(
+    "a, b, expected",
+    [
+        ("kitten", "sitting", 1 - 3 / 7),  # the textbook three edits
+        ("Müller", "Muller", 1 - 1 / 6),  # one edit per code point, not per byte
+        ("acme", "acme", 1.0),
+        ("abc", "xyz", 0.0),
+    ],
+)
+def test_levenshtein_algorithm_scores_normalised_edit_distance(a, b, expected):
+    """No test exercised algorithm='levenshtein' when it moved from the GPL
+    python-Levenshtein package to rapidfuzz in 3.10.2; this pins its scores."""
+    similarity = WeightedFieldSimilarity(field_weights={'name': 1.0}, algorithm='levenshtein')
+    assert similarity.compute({'name': a}, {'name': b}) == pytest.approx(expected, abs=1e-4)

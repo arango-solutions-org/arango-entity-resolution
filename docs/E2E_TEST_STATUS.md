@@ -35,7 +35,7 @@
 ### Required Dependencies
 
 ```bash
-pip install pytest python-arango jellyfish python-Levenshtein
+pip install pytest python-arango jellyfish rapidfuzz
 ```
 
 Or install all from requirements:
