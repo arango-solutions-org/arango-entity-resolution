@@ -641,6 +641,92 @@ you need what it uniquely provides and can afford ~5% F1:
 Place the bands using the observed similarity distribution for your data, not the
 values in this table.
 
+## Graph evidence on ontology matching: measured
+
+3.12.0 added per-relation graph evidence (`similarity.graph_context.relations`):
+each relation is scored on its own and can be weighted like a field. Whether it
+improves matching quality had not been measured. The OAEI Anatomy track is a
+public test with the right shape:
+- **Classes:** the Adult Mouse Anatomy has 2,744, the NCI anatomy fragment
+  3,304.
+- **Relations:** 6,617 is-a edges and 3,299 part-of edges.
+- **Truth:** a curated reference alignment of 1,516 pairs.
+
+The two ontologies share no URIs, so neighbours are compared by their
+normalised label. A second family compares them by their identity in the
+reference alignment. That family is an **oracle**: an upper bound that
+simulates knowing which neighbours are the same, as two imports of one ontology
+do through a shared `uri`. A pair's own reference entry is never read, only its
+neighbours'.
+
+**Candidates.** Every configuration scores the same 27,942 mouse–human pairs
+from BM25 on the label, which hold 88.72% of the reference pairs.
+
+**Thresholds.** Each configuration is shown at its best threshold over one
+sweep. That makes every F1 below an upper bound chosen on the reference, and
+compares the configurations on equal terms.
+
+**Baseline.** Exact label equality, over all class pairs, scores F1 0.7595
+(precision 0.9968, recall 0.6135).
+
+| Configuration | Best F1 | Threshold | Precision | Recall |
+|---|---:|---:|---:|---:|
+| label | 0.7615 | 0.99 | 0.9968 | 0.6161 |
+| label+is_a@0.1 [label] | 0.7033 | 0.90 | 0.7970 | 0.6293 |
+| label+context@0.1 [label] | 0.7096 | 0.90 | 0.8079 | 0.6326 |
+| label+context@0.2 [label] | 0.6524 | 0.80 | 0.6606 | 0.6445 |
+| label+context@0.3 [label] | 0.5342 | 0.70 | 0.4504 | 0.6563 |
+| label+context@0.1 [aligned] | 0.7073 | 0.89 | 0.7752 | 0.6504 |
+| label+context@0.3 [aligned] | 0.5397 | 0.70 | 0.4421 | 0.6926 |
+| fs:label | 0.7615 | 0.50 | 0.9968 | 0.6161 |
+| fs:label+relations [label] | 0.7674 | 0.69 | 0.9865 | 0.6280 |
+| fs:label+relations [aligned] | 0.7588 | 0.81 | 0.9925 | 0.6141 |
+
+How to read the rows:
+- `@w` is the weight given to graph evidence; the label takes `1 − w`.
+- `context` combines is-a, part-of and children.
+- `fs:` rows use Fellegi-Sunter with comparison levels: label bands
+  0.99 / 0.93 / 0.85, and each relation at "half or more", "some" or "no"
+  neighbours shared.
+
+The artifact holds every weight tried, 0.1 to 0.3 for both is-a alone and the
+combined context.
+
+**The evidence is real but adds almost nothing here.** With label identity, the
+combined relation score averages 0.2597 on true pairs and 0.0612 on other
+candidates, so it discriminates.
+- **Weighted average:** at every weight tried, the best F1 falls, from 0.7615
+  to between 0.48 and 0.71. Label agreement is near-certain for the 62% of
+  matches whose names agree. A moderate graph score dilutes those pairs as
+  much as it lifts the others, and the threshold has to drop to keep recall,
+  which costs precision.
+- **Fellegi-Sunter:** each relation is a likelihood ratio rather than a share of
+  an average. The best F1 rises by only 0.006, to 0.7674.
+- **Oracle identity:** comparing neighbours by known identity does not change
+  either picture. On this data the shortfall lies in how the evidence combines
+  with the label, not in identifying neighbours.
+
+**Use graph evidence under Fellegi-Sunter, not as a weighted field, where one
+field is already decisive.** As a weighted field it suits records whose
+attributes are weak or missing, which this benchmark does not test.
+
+This benchmark matches two different ontologies. It does not measure two imports
+of one ontology, where neighbours share URIs and the graph should agree more
+often. Synonyms, which both ontologies carry, are not used. That keeps the label
+baseline modest, and the remaining matches are mostly differently-named classes.
+
+Command (the dataset is fetched from the OAEI site, not redistributed):
+
+```bash
+python scripts/benchmark_oaei_anatomy.py \
+    --data-dir .benchmark_data/oaei_anatomy/anatomy-dataset \
+    --output docs/benchmark_results_oaei_anatomy.json
+```
+
+Artifact: [`benchmark_results_oaei_anatomy.json`](benchmark_results_oaei_anatomy.json).
+It reproduces exactly across runs: the random-pair sample behind Fellegi-Sunter's
+`u` is seeded.
+
 ## Threshold selection
 
 The best threshold ranges from **0.34 to 0.77** across these four datasets, so no

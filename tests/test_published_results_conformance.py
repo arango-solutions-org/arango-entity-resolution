@@ -205,3 +205,32 @@ def test_readme_performance_table_matches_artifact() -> None:
         assert int(_number(candidates)) == r["blocking"]["candidate_pairs"], name
         assert _agrees(_number(blocking), r["blocking"]["runtime_seconds"]), (name, blocking)
         assert _agrees(_number(scoring), r["matching"]["runtime_seconds"]), (name, scoring)
+
+
+def test_oaei_anatomy_table_matches_artifact() -> None:
+    """Graph evidence on ontology matching: every printed figure, from the artifact."""
+    artifact = _artifact("benchmark_results_oaei_anatomy.json")
+    by_config = {r["config"]: r["best"] for r in artifact["results"] + artifact["fellegi_sunter"]}
+    rows = _table_after(BENCHMARKS, "## Graph evidence on ontology matching", "| Configuration |")
+    assert len(rows) >= 8
+    for row in rows:
+        config, f1, threshold, precision, recall = row[:5]
+        best = by_config[config]
+        for printed, value in ((f1, best["f1"]), (threshold, best["threshold"]),
+                               (precision, best["precision"]), (recall, best["recall"])):
+            assert _agrees(printed, value), (config, printed, value)
+
+
+def test_oaei_anatomy_prose_figures_match_artifact() -> None:
+    artifact = _artifact("benchmark_results_oaei_anatomy.json")
+    section = BENCHMARKS.split("## Graph evidence on ontology matching", 1)[1].split("\n## ", 1)[0]
+    blocking, exact = artifact["blocking"], artifact["baseline_exact_label"]
+    context = artifact["relation_diagnostics"]["label"]["context"]
+    for figure in (
+        f"{blocking['candidate_pairs']:,}", f"{blocking['recall'] * 100:.2f}%",
+        f"{exact['f1']:.4f}", f"{exact['precision']:.4f}", f"{exact['recall']:.4f}",
+        f"{context['true_pairs']['mean_when_known']:.4f}",
+        f"{context['other_candidates']['mean_when_known']:.4f}",
+        f"{artifact['dataset']['is_a_edges']:,}", f"{artifact['dataset']['part_of_edges']:,}",
+    ):
+        assert figure in section, figure

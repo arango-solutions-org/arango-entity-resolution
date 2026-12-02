@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `docs/BENCHMARKS.md` § Graph evidence on ontology matching: OAEI Anatomy
+  (2,744 mouse classes against 3,304 NCI classes, 1,516 reference pairs)
+  measures 3.12.0's per-relation graph evidence. It is real but nearly useless
+  here. As a weighted field it lowers the best F1 at every weight tried; under
+  Fellegi-Sunter with comparison levels it adds 0.006 (0.7615 to 0.7674); and
+  comparing neighbours by their known identity changes neither result.
+  Reproduce with `scripts/benchmark_oaei_anatomy.py`; the committed artifact is
+  test-checked against the section.
+
+### Fixed
+
+- Under Fellegi-Sunter, `graph_context` (the weighted combination of the
+  relation scores) entered the comparison vector beside the relation scores it
+  is computed from. That counted the same evidence twice and overstated it. It
+  now enters only when weighted in `field_weights`. This changes the
+  configuration hash of Fellegi-Sunter models trained with `relations` in
+  3.12.x, so re-run `arango-er estimate` for them.
+- `similarity.graph_context.features: []` fell back to the three default union
+  features, so a relations-only context could not be configured. An empty list
+  now means none; omitting the key still means the defaults.
+
 ## [3.12.1] - 2026-12-02
 
 A patch release: configs the field profiler generates no longer raise the

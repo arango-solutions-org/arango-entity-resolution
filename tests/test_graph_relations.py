@@ -159,3 +159,29 @@ def test_a_relation_neither_record_has_is_left_out_of_the_weighting():
     ((_, _, with_graph),) = service.compute_similarities([("a", "b")], threshold=0.0)
     ((_, _, alone),) = label_only.compute_similarities([("a", "b")], threshold=0.0)
     assert with_graph == alone < 1.0
+
+
+def test_an_empty_feature_list_means_relations_only():
+    """`features: []` used to fall back to the three union features."""
+    relations_only = GraphContextConfig.from_dict({"relations": REL, "features": []})
+    assert relations_only.enabled and relations_only.validate() == []
+    assert relations_only.feature_field_names() == ["graph_parents", "graph_props", "graph_context"]
+    defaults = GraphContextConfig.from_dict({"edge_collections": ["e"]})
+    assert defaults.feature_field_names() == [
+        "graph_shared_neighbor_count", "graph_neighbor_jaccard", "graph_path_within_k"]
+    assert not GraphContextConfig.from_dict({"edge_collections": ["e"], "features": []}).enabled
+
+
+def test_the_combined_context_does_not_double_count_under_fellegi_sunter():
+    """graph_context is a function of the relation scores already in the vector."""
+    from entity_resolution import ConfigurableERPipeline
+
+    def vector(field_weights):
+        config = ERPipelineConfig.from_dict({"entity_resolution": {
+            "collection_name": "C", "blocking": {"strategy": "exact", "fields": ["uri"]},
+            "similarity": {"field_weights": field_weights,
+                           "graph_context": {"relations": REL, "features": []}}}})
+        return ConfigurableERPipeline(db=FakeDatabase(), config=config).build_model_parameter_estimator().field_names
+
+    assert vector({"label": 1.0}) == ["label", "graph_parents", "graph_props"]
+    assert vector({"label": 1.0, "graph_context": 1.0}) == ["label", "graph_context", "graph_parents", "graph_props"]

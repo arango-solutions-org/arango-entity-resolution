@@ -808,7 +808,15 @@ class ConfigurableERPipeline:
         field of the vector either way.
         """
         names = list(self._effective_field_weights().keys())
-        return names + [f for f in self._graph_feature_names() if f not in names]
+        # graph_context is computed from the per-relation scores already in
+        # the vector; counting it too breaks the independence Fellegi-Sunter
+        # assumes and overstates graph evidence. It enters only when weighted.
+        from ..similarity.graph_context import CONTEXT_FEATURE, FEATURE_PREFIX
+
+        combined = FEATURE_PREFIX + CONTEXT_FEATURE
+        return names + [
+            f for f in self._graph_feature_names() if f not in names and f != combined
+        ]
 
     def build_model_parameter_estimator(self, similarity_service=None):
         """Construct the estimator from the same comparison config used at runtime."""
