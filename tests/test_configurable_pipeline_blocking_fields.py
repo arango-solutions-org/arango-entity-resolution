@@ -30,7 +30,7 @@ def test_configurable_pipeline_uses_blocking_fields_from_config(monkeypatch):
             return []
 
     monkeypatch.setattr(
-        "entity_resolution.core.configurable_pipeline.CollectBlockingStrategy",
+        "entity_resolution.strategies.factory.CollectBlockingStrategy",
         DummyCollectBlockingStrategy,
     )
 
@@ -84,7 +84,7 @@ def test_configurable_pipeline_supports_computed_fields_in_blocking_config(monke
             return []
 
     monkeypatch.setattr(
-        "entity_resolution.core.configurable_pipeline.CollectBlockingStrategy",
+        "entity_resolution.strategies.factory.CollectBlockingStrategy",
         DummyCollectBlockingStrategy,
     )
 

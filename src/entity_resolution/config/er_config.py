@@ -7,6 +7,7 @@ Supports validation, defaults, and environment variable overrides.
 
 from typing import Dict, List, Any, Optional, Union
 from pathlib import Path
+import copy
 import yaml
 import json
 
@@ -23,6 +24,15 @@ class BlockingConfig:
     #: Other strategy classes exist in ``entity_resolution.strategies`` but are
     #: library-only; tests/test_docs_conformance.py holds the README to this set.
     VALID_STRATEGIES = ("exact", "arangosearch", "bm25", "vector", "lsh", "graph_embedding")
+    #: How candidate pairs from several strategies are combined.
+    VALID_MERGE_MODES = ("union", "intersection")
+    #: Settings one entry of ``strategies`` may override.
+    _ENTRY_SETTINGS = (
+        "strategy", "max_block_size", "min_block_size", "fields", "search_field",
+        "blocking_field", "embedding_field", "similarity_threshold", "limit_per_entity",
+        "num_hash_tables", "num_hyperplanes", "random_seed", "allow_unsafe_expressions",
+        "edge_collection", "create_vector_index", "node2vec_params", "filters",
+    )
     
     def __init__(
         self,
@@ -43,6 +53,8 @@ class BlockingConfig:
         create_vector_index: bool = False,
         node2vec_params: Optional[Dict[str, Any]] = None,
         filters: Optional[Dict[str, Dict[str, Any]]] = None,
+        strategies: Optional[List[Dict[str, Any]]] = None,
+        merge_mode: str = "union",
     ):
         """
         Initialize blocking configuration.
@@ -72,6 +84,12 @@ class BlockingConfig:
                 expressions are interpolated directly into generated AQL).
                 Set ``True`` only for trusted configs that require advanced
                 AQL that the validator would otherwise reject.
+            strategies: Run several strategies and combine their pairs. Each
+                entry is a mapping of settings that override this section's,
+                and must name its ``strategy``; its ``filters`` add to the
+                section's. When set, this section's own ``strategy`` is unused.
+            merge_mode: ``union`` (pairs any strategy found, default) or
+                ``intersection`` (pairs every strategy found).
         """
         self.strategy = strategy
         self.max_block_size = max_block_size
@@ -94,6 +112,37 @@ class BlockingConfig:
         #: {field: {operator: value}} applied to both records of every candidate
         #: pair, by every strategy (see utils.aql_builders.FILTER_OPERATORS).
         self.filters = filters or {}
+        #: The entries as written, kept for to_dict and validation.
+        self.strategy_entries: List[Any] = list(strategies or [])
+        self.merge_mode = merge_mode
+
+    @property
+    def strategies(self) -> List["BlockingConfig"]:
+        """One complete BlockingConfig per entry: this section, overridden."""
+        return [self.with_overrides(e) for e in self.strategy_entries if isinstance(e, dict)]
+
+    def with_overrides(self, entry: Dict[str, Any]) -> "BlockingConfig":
+        """This section with one entry's settings applied.
+
+        Settings are read one by one rather than copied wholesale, so a key the
+        entry misspells is left unread and reported. Filters merge: an entry
+        adds conditions, and replaces an operator it repeats for a field.
+        """
+        child = copy.copy(self)
+        child.strategy_entries = []
+        child.filters = {field: dict(spec) for field, spec in self.filters.items()}
+        for key in self._ENTRY_SETTINGS:
+            if key not in entry:
+                continue
+            if key == "filters":
+                for field, spec in (entry[key] or {}).items():
+                    if isinstance(spec, dict) and isinstance(child.filters.get(field), dict):
+                        child.filters[field].update(spec)
+                    else:
+                        child.filters[field] = spec
+            else:
+                setattr(child, key, entry[key])
+        return child
     
     def parse_fields(self) -> tuple[list[str], dict[str, str]]:
         """
@@ -172,6 +221,8 @@ class BlockingConfig:
             create_vector_index=config_dict.get('create_vector_index', False),
             node2vec_params=config_dict.get('node2vec_params'),
             filters=config_dict.get('filters'),
+            strategies=config_dict.get('strategies'),
+            merge_mode=config_dict.get('merge_mode', 'union'),
         )
     
     def to_dict(self) -> Dict[str, Any]:
@@ -202,6 +253,9 @@ class BlockingConfig:
             result['node2vec_params'] = self.node2vec_params
         if self.filters:
             result['filters'] = self.filters
+        if self.strategy_entries:
+            result['strategies'] = [dict(e) for e in self.strategy_entries]
+            result['merge_mode'] = self.merge_mode
         return result
 
 
@@ -1437,14 +1491,20 @@ class ERPipelineConfig:
         """The validated scope, or ``None`` for a whole-collection run."""
         return validate_scope(self.scope)
 
-    def effective_blocking_filters(self) -> Optional[Dict[str, Any]]:
-        """``blocking.filters`` with the scope added as equality filters.
+    def effective_blocking_filters(self, blocking: Optional[BlockingConfig] = None) -> Optional[Dict[str, Any]]:
+        """A blocking configuration's filters with the scope added as equalities.
+
+        ``blocking`` defaults to the ``blocking`` section; pass one entry of
+        ``blocking.strategies`` to get the filters that strategy runs with.
 
         A scope that only clustering knew about would still let blocking pair a
         record in scope with one outside it, and write an edge stamped with a
         scope one of its records is not in.
         """
-        filters = {field: dict(spec) for field, spec in (self.blocking.filters or {}).items()}
+        filters = {
+            field: dict(spec)
+            for field, spec in ((blocking or self.blocking).filters or {}).items()
+        }
         for field, value in (self.effective_scope() or {}).items():
             spec = filters.setdefault(field, {})
             if "equals" in spec and spec["equals"] != value:
@@ -1532,8 +1592,27 @@ class ERPipelineConfig:
             sections.append(tracked)
             return tracked
 
-        # Extract sub-configurations
-        blocking_config = BlockingConfig.from_dict(section('blocking'))
+        # Extract sub-configurations. Each blocking.strategies entry is a
+        # section of its own, so a key it misspells is reported too.
+        blocking_section = section('blocking')
+        raw_entries = dict.get(blocking_section, 'strategies')
+        if isinstance(raw_entries, list):
+            entries = [
+                _ReadTracker(e, f"blocking.strategies[{i}].") if isinstance(e, dict) else e
+                for i, e in enumerate(raw_entries)
+            ]
+            sections.extend(e for e in entries if isinstance(e, _ReadTracker))
+            dict.__setitem__(blocking_section, 'strategies', entries)
+        blocking_config = BlockingConfig.from_dict(blocking_section)
+        for entry in blocking_config.strategy_entries:
+            if isinstance(entry, dict):
+                blocking_config.with_overrides(entry)  # reads (marks) its settings
+        # Plain copies through the base-class view: dict(e) and even
+        # dict.copy(e) call the tracker's keys(), which marks every key read.
+        blocking_config.strategy_entries = [
+            {k: dict.__getitem__(e, k) for k in dict.keys(e)} if isinstance(e, dict) else e
+            for e in blocking_config.strategy_entries
+        ]
         similarity_config = SimilarityConfig.from_dict(section('similarity'))
         clustering_config = ClusteringConfig.from_dict(section('clustering'))
         embedding_config = None
@@ -1595,20 +1674,30 @@ class ERPipelineConfig:
         """
         errors = []
         
-        # Validate blocking
-        try:
-            validate_field_filters(self.blocking.filters)
-        except ValueError as exc:
-            errors.append(f"blocking.filters: {exc}")
+        # Validate blocking: the section itself, or each strategy it runs.
         try:
             self.effective_scope()
         except ValueError as exc:
             errors.append(f"scope: {exc}")
+            scope_ok = False
         else:
-            try:
-                self.effective_blocking_filters()
-            except ValueError as exc:
-                errors.append(f"scope: {exc}")
+            scope_ok = True
+        if self.blocking.strategy_entries:
+            if self.blocking.merge_mode not in BlockingConfig.VALID_MERGE_MODES:
+                errors.append(
+                    f"blocking.merge_mode must be one of {BlockingConfig.VALID_MERGE_MODES}, "
+                    f"got: {self.blocking.merge_mode!r}"
+                )
+            for i, entry in enumerate(self.blocking.strategy_entries):
+                prefix = f"blocking.strategies[{i}]"
+                if not isinstance(entry, dict) or not entry.get("strategy"):
+                    errors.append(f"{prefix} must be a mapping that names its strategy")
+                    continue
+                if "strategies" in entry:
+                    errors.append(f"{prefix}: strategies cannot be nested")
+                errors.extend(self._blocking_errors(self.blocking.with_overrides(entry), prefix, scope_ok))
+        else:
+            errors.extend(self._blocking_errors(self.blocking, "blocking", scope_ok))
         errors.extend(self.edges.validate())
         if isinstance(self.scope, dict):
             for field, value in self.scope.items():
@@ -1617,26 +1706,8 @@ class ERPipelineConfig:
                         f"edges.metadata[{field!r}] is {self.edges.metadata[field]!r} but "
                         f"scope sets it to {value!r}"
                     )
-        if self.blocking.max_block_size < self.blocking.min_block_size:
-            errors.append(
-                f"blocking.max_block_size ({self.blocking.max_block_size}) must be >= "
-                f"blocking.min_block_size ({self.blocking.min_block_size})"
-            )
-        
-        if self.blocking.strategy not in BlockingConfig.VALID_STRATEGIES:
-            errors.append(
-                "blocking.strategy must be 'exact', 'arangosearch', 'bm25', 'vector', 'lsh', "
-                f"or 'graph_embedding', got: {self.blocking.strategy}"
-            )
-        if self.blocking.strategy == 'graph_embedding' and not getattr(self.blocking, 'edge_collection', None):
-            errors.append("blocking.edge_collection is required for the 'graph_embedding' strategy")
-
-        # For exact blocking, fields must be provided so a composite key can be built.
-        # Address ER is handled by AddressERService and may ignore the generic blocking config.
-        if self.entity_type != 'address' and self.blocking.strategy == 'exact':
-            blocking_fields = self._get_blocking_field_names()
-            if not blocking_fields:
-                errors.append("blocking.fields must be provided when blocking.strategy == 'exact'")
+        if self.scope and self.entity_type == 'address':
+            errors.append("scope: address resolution runs its own blocking and ignores a scope")
         
         # Validate similarity
         if not 0.0 <= self.similarity.threshold <= 1.0:
@@ -1708,6 +1779,39 @@ class ERPipelineConfig:
         
         return errors
     
+    def _blocking_errors(self, blocking: BlockingConfig, prefix: str, scope_ok: bool) -> List[str]:
+        """Errors in one blocking configuration: the section, or one entry."""
+        errors: List[str] = []
+        try:
+            validate_field_filters(blocking.filters)
+        except ValueError as exc:
+            errors.append(f"{prefix}.filters: {exc}")
+        else:
+            if scope_ok:
+                try:
+                    self.effective_blocking_filters(blocking)
+                except ValueError as exc:
+                    errors.append(f"scope: {exc}")
+        if blocking.max_block_size < blocking.min_block_size:
+            errors.append(
+                f"{prefix}.max_block_size ({blocking.max_block_size}) must be >= "
+                f"{prefix}.min_block_size ({blocking.min_block_size})"
+            )
+        if blocking.strategy not in BlockingConfig.VALID_STRATEGIES:
+            errors.append(
+                f"{prefix}.strategy must be 'exact', 'arangosearch', 'bm25', 'vector', 'lsh', "
+                f"or 'graph_embedding', got: {blocking.strategy}"
+            )
+        if blocking.strategy == 'graph_embedding' and not blocking.edge_collection:
+            errors.append(f"{prefix}.edge_collection is required for the 'graph_embedding' strategy")
+        # For exact blocking, fields must be provided so a composite key can be
+        # built. Address ER is handled by AddressERService and may ignore the
+        # generic blocking config.
+        if self.entity_type != 'address' and blocking.strategy == 'exact':
+            if not blocking.parse_fields()[0]:
+                errors.append(f"{prefix}.fields must be provided when the strategy is 'exact'")
+        return errors
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         result = {

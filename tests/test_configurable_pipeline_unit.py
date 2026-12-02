@@ -564,7 +564,7 @@ class _FakeBM25Strategy:
 
 def test_bm25_reads_search_field_from_blocking_config(monkeypatch) -> None:
     """search_field / blocking_field explicit attrs take precedence."""
-    import entity_resolution.core.configurable_pipeline as mod
+    import entity_resolution.strategies.factory as mod
     monkeypatch.setattr(mod, "BM25BlockingStrategy", _FakeBM25Strategy)
 
     blocking = _BlockingCfg(
@@ -588,7 +588,7 @@ def test_bm25_falls_back_to_fields_list(monkeypatch) -> None:
     exact-equality pre-filter without any message (issue #3). See
     tests/test_bm25_fields_fallback.py for the end-to-end checks.
     """
-    import entity_resolution.core.configurable_pipeline as mod
+    import entity_resolution.strategies.factory as mod
     monkeypatch.setattr(mod, "BM25BlockingStrategy", _FakeBM25Strategy)
 
     blocking = _BlockingCfg(
@@ -606,7 +606,7 @@ def test_bm25_falls_back_to_fields_list(monkeypatch) -> None:
 
 def test_bm25_raises_if_no_search_field(monkeypatch) -> None:
     """Raises ValueError when neither search_field nor fields is provided."""
-    import entity_resolution.core.configurable_pipeline as mod
+    import entity_resolution.strategies.factory as mod
     monkeypatch.setattr(mod, "BM25BlockingStrategy", _FakeBM25Strategy)
 
     blocking = _BlockingCfg(strategy="bm25")  # no fields, no search_field
@@ -618,7 +618,7 @@ def test_bm25_raises_if_no_search_field(monkeypatch) -> None:
 
 
 def test_vector_blocking_uses_config_and_records_preflight(monkeypatch) -> None:
-    import entity_resolution.core.configurable_pipeline as mod
+    import entity_resolution.strategies.factory as mod
 
     captured = {}
 
@@ -655,7 +655,7 @@ def test_vector_blocking_uses_config_and_records_preflight(monkeypatch) -> None:
 
 
 def test_lsh_blocking_uses_config_and_records_preflight(monkeypatch) -> None:
-    import entity_resolution.core.configurable_pipeline as mod
+    import entity_resolution.strategies.factory as mod
 
     captured = {}
 

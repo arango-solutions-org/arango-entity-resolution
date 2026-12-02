@@ -36,6 +36,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (issue #7, item 8). Names a run or verdict owns (`similarity`,
   `suppressed`, `_from`, ...) are rejected.
 
+- `blocking.strategies` runs several blocking strategies in one pipeline run
+  and combines their pairs by `blocking.merge_mode` (`union`, the default, or
+  `intersection`), as arango-ontoextract needs for token plus vector blocking
+  (issue #7, item 7). Each entry names its `strategy` and overrides the
+  section's settings, so shared ones such as `fields` are written once; its
+  `filters` add to the section's, and the scope applies to every entry. A
+  misspelt key inside an entry is reported like any other. The run report
+  gives each strategy's pair count under `blocking.strategies`.
+- `MultiStrategyOrchestrator.from_config()` builds `vector`, `lsh` and
+  `graph_embedding` entries too; it built `collect` and `bm25` only. The
+  pipeline and the orchestrator now construct strategies through one builder,
+  `entity_resolution.strategies.factory.build_blocking_strategy`.
+
 ### Fixed
 
 - Vector and BM25 blocking applied filters to the source record only, so a
