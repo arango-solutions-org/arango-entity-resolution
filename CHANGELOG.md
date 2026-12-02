@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-01
+
+A minor release: two shipped defects fixed (one with a data repair), the
+review band made measurable, persisted models scoped to their configuration,
+and Python 3.13 support. The deprecated `services.*_wp13` import paths are
+**not** removed in this release, as 3.10.x announced: a known consumer has not
+migrated, so their removal moves to 3.12.0 and the warnings say so.
+
+**Upgrading:** if you ran `ConfigurableERPipeline` or `AddressERService` before
+3.11.0, run `scripts/migrations/002_repoint_vertices_edges.py` once, then
+re-run clustering. Until then, steward "no_match" verdicts on pipeline-created
+pairs do not take effect (see Fixed).
+
 ### Added
 
 - `entity_resolution.learning.review_band` (PRD REQ-L05): the product can now
