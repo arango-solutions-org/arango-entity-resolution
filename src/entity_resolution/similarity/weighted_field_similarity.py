@@ -6,7 +6,7 @@ scores across multiple fields between two documents. It supports multiple
 similarity algorithms and configurable field weights.
 """
 
-from typing import Dict, Any, Callable, Optional, Sequence, Union
+from typing import Dict, Any, Callable, Optional, Union
 import logging
 import math
 import re

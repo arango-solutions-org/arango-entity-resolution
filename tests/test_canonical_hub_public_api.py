@@ -4,7 +4,7 @@ It used to be importable only as ``services.fabric_canonical_hub_resolver_wp13``
 a work-package name that reads as internal, and it was in no release, so a
 consumer could neither import it with confidence nor pin a version
 (arango-solutions-org/arango-entity-resolution#1). These tests pin the public
-surface: removing a name, or breaking the deprecated alias before 3.12.0, fails
+surface: removing a name fails
 here first.
 """
 
@@ -13,7 +13,6 @@ from __future__ import annotations
 import importlib
 import inspect
 import sys
-import warnings
 
 import pytest
 
@@ -61,28 +60,17 @@ def test_the_consumer_contract_from_issue_1() -> None:
 
 
 @pytest.mark.parametrize(
-    "old_module, name",
+    "old_module",
     [
-        ("entity_resolution.services.fabric_canonical_hub_resolver_wp13", "SemanticCanonicalHubResolver"),
-        ("entity_resolution.services.fabric_canonical_hub_resolver_wp13", "ResolveRequest"),
-        ("entity_resolution.services.fabric_arango_vector_provider_wp13", "ArangoCanonicalHubVectorProvider"),
+        "entity_resolution.services.fabric_canonical_hub_resolver_wp13",
+        "entity_resolution.services.fabric_arango_vector_provider_wp13",
     ],
 )
-def test_deprecated_paths_still_work_and_say_so(old_module: str, name: str) -> None:
-    sys.modules.pop(old_module, None)  # the warning fires on first import
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        module = importlib.import_module(old_module)
-    assert getattr(module, name) is getattr(canonical_hub, name)
-    messages = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
-    assert any("entity_resolution.canonical_hub" in m for m in messages)
-    # The announced removal must still be ahead of us: a release that ships the
-    # alias while its warning says it is gone (or goes this release) misleads.
-    from entity_resolution.utils.constants import __version__
-
-    (announced,) = {m.split("removed in ")[1].split(";")[0] for m in messages if "removed in " in m}
-    as_tuple = lambda v: tuple(int(x) for x in v.split("."))  # noqa: E731
-    assert as_tuple(announced) > as_tuple(__version__), (announced, __version__)
+def test_the_deprecated_paths_are_gone(old_module: str) -> None:
+    """Removed in 3.12.0, as their warnings announced from 3.9.0 on."""
+    sys.modules.pop(old_module, None)
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(old_module)
 
 
 def test_the_new_path_does_not_warn() -> None:
