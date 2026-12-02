@@ -260,68 +260,9 @@ class BlockingConfig:
 
 
 
-#: Graph-context feature names (Phase 3.1). Values are continuous scores in
-#: [0, 1] so they enter the Fellegi-Sunter comparison vector like any other field.
-GRAPH_CONTEXT_FEATURES = ("shared_neighbor_count", "neighbor_jaccard", "path_within_k")
-
-
-class GraphContextConfig:
-    """Relationship (graph) features for similarity scoring (plan 3.1).
-
-    Adds graph evidence — shared neighbours and short-path connectivity over
-    configured *non-similarity* edge collections (shared employer / address /
-    device / phone, etc.) — as extra comparison fields.
-    """
-
-    def __init__(
-        self,
-        edge_collections: Optional[List[str]] = None,
-        max_hops: int = 2,
-        features: Optional[List[str]] = None,
-        count_saturation: int = 5,
-    ):
-        self.edge_collections = list(edge_collections or [])
-        self.max_hops = int(max_hops)
-        self.features = list(features or GRAPH_CONTEXT_FEATURES)
-        # shared_neighbor_count is normalised to [0,1] by dividing by this cap.
-        self.count_saturation = int(count_saturation)
-
-    @property
-    def enabled(self) -> bool:
-        return bool(self.edge_collections) and bool(self.features)
-
-    @classmethod
-    def from_dict(cls, config_dict: Optional[Dict[str, Any]]) -> Optional["GraphContextConfig"]:
-        if not config_dict:
-            return None
-        return cls(
-            edge_collections=config_dict.get("edge_collections", []),
-            max_hops=config_dict.get("max_hops", 2),
-            features=config_dict.get("features"),
-            count_saturation=config_dict.get("count_saturation", 5),
-        )
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "edge_collections": self.edge_collections,
-            "max_hops": self.max_hops,
-            "features": self.features,
-            "count_saturation": self.count_saturation,
-        }
-
-    def validate(self) -> List[str]:
-        errors: List[str] = []
-        if self.max_hops < 1 or self.max_hops > 3:
-            errors.append("similarity.graph_context.max_hops must be between 1 and 3")
-        unknown = set(self.features) - set(GRAPH_CONTEXT_FEATURES)
-        if unknown:
-            errors.append(
-                f"similarity.graph_context.features has unknown entries {sorted(unknown)}; "
-                f"valid: {', '.join(GRAPH_CONTEXT_FEATURES)}"
-            )
-        if self.count_saturation < 1:
-            errors.append("similarity.graph_context.count_saturation must be >= 1")
-        return errors
+# GraphContextConfig lives in its own module; imported here so existing
+# imports from er_config keep working.
+from .graph_context_config import GRAPH_CONTEXT_FEATURES, GraphContextConfig  # noqa: E402,F401
 
 
 #: Names used when comparison levels are given as bare thresholds. Beyond this
@@ -1731,8 +1672,17 @@ class ERPipelineConfig:
         if self.similarity.field_weights:
             if not all(w >= 0 for w in self.similarity.field_weights.values()):
                 errors.append("similarity.field_weights must be non-negative")
-        if getattr(self.similarity, "graph_context", None) is not None:
-            errors.extend(self.similarity.graph_context.validate())
+        graph_context = getattr(self.similarity, "graph_context", None)
+        if graph_context is not None:
+            errors.extend(graph_context.validate())
+            if graph_context.enabled:
+                produced = set(graph_context.feature_field_names())
+                for field in self.similarity.field_weights:
+                    if field.startswith("graph_") and field not in produced:
+                        errors.append(
+                            f"similarity.field_weights[{field!r}] names a graph feature the "
+                            f"graph context does not produce; it produces {sorted(produced)}"
+                        )
         if not isinstance(self.similarity.transformers, dict):
             errors.append("similarity.transformers must be a dictionary")
         else:
