@@ -31,11 +31,11 @@ export interface EmittedSimilarityConfig {
   similarity: {
     algorithm: string;
     field_weights: Record<string, number>;
+    field_algorithms: Record<string, string>;
     transformers: Record<string, string[]>;
     agreement_thresholds: Record<string, number>;
-    m_priors: Record<string, number>;
-    u_priors: Record<string, number>;
   };
+  excluded_fields?: Record<string, string>;
 }
 
 export interface ProfileResponse {

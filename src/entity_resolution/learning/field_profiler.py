@@ -3,7 +3,8 @@
 Samples a collection, classifies each field by type (email / phone / date /
 numeric / id / person-name / org-name / address / free-text) from regex +
 statistics, and emits a generated similarity configuration — comparator,
-transformers, agreement threshold, and initial m/u priors per detected type.
+transformers and agreement threshold per detected type. The profile also
+records seed m/u priors per type, for reference; EM estimates m/u from data.
 
 This removes the hand-written weights/comparators dict: profiling chooses the
 *comparators* and seed priors, then EM (1.1) refines the *weights*. Together a
@@ -242,7 +243,7 @@ class FieldProfiler:
 
         Picks well-populated, discriminative fields (skips near-empty ones and
         pure free-text by default), normalizes weights, and attaches per-field
-        transformers, agreement thresholds, and EM seed priors.
+        algorithms, transformers and agreement thresholds.
         """
         profile = profile or self.profile()
         excluded: Dict[str, str] = {}
@@ -272,8 +273,6 @@ class FieldProfiler:
         field_algorithms: Dict[str, str] = {}
         transformers: Dict[str, List[str]] = {}
         agreement_thresholds: Dict[str, float] = {}
-        m_priors: Dict[str, float] = {}
-        u_priors: Dict[str, float] = {}
         for field, info in ordered:
             c = info["config"]
             field_weights[field] = c["weight"]
@@ -281,8 +280,6 @@ class FieldProfiler:
                 field_algorithms[field] = c["algorithm"]
             transformers[field] = c["transformers"]
             agreement_thresholds[field] = c["agreement_threshold"]
-            m_priors[field] = c["m_prior"]
-            u_priors[field] = c["u_prior"]
 
         total = sum(field_weights.values()) or 1.0
         field_weights = {f: round(w / total, 4) for f, w in field_weights.items()}
@@ -298,9 +295,12 @@ class FieldProfiler:
                 "field_algorithms": field_algorithms,
                 "transformers": transformers,
                 "agreement_thresholds": agreement_thresholds,
-                # Seed priors for EM (1.1); EM refines them from data.
-                "m_priors": m_priors,
-                "u_priors": u_priors,
+                # Every key here is one the pipeline reads, so the section can
+                # be pasted into a config as it is. The per-type m/u priors
+                # stay in the profile (fields[<name>].config.m_prior/u_prior):
+                # nothing reads them as settings, since EM takes one starting
+                # value for all fields, and here they raised the unknown-key
+                # warning on every generated config.
             }
         }
         if excluded:

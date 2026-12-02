@@ -52,5 +52,16 @@ def test_emit_config_produces_usable_similarity_block(profiled_collection):
     assert abs(sum(cfg["field_weights"].values()) - 1.0) < 1e-3
     assert cfg["transformers"]["phone"] == ["digits_only"]
     assert cfg["agreement_thresholds"]["email"] == 0.95
-    # Seed priors present for EM to refine.
-    assert cfg["m_priors"]["email"] > cfg["u_priors"]["email"]
+    # The section loads into a pipeline config without an unknown-key warning:
+    # it used to carry m_priors/u_priors, which nothing reads.
+    import warnings
+
+    from entity_resolution.config.er_config import ERPipelineConfig
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        config = ERPipelineConfig.from_dict({"entity_resolution": {
+            "collection_name": col, "blocking": {"strategy": "exact", "fields": ["city"]},
+            "similarity": cfg,
+        }})
+    assert config.validate() == []

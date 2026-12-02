@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The similarity section the field profiler emits (`arango-er profile
+  --emit-config`, the MCP `profile_fields` tool, and the Workbench profile
+  route) carried `m_priors` and `u_priors`, which nothing reads, so every
+  generated config raised 3.12.0's unknown-key warning. They are no longer
+  emitted; every remaining key is one the pipeline reads. The per-type seed
+  priors stay in the profile itself (`fields.<name>.config.m_prior`/`u_prior`).
+  EM estimates m/u from data and takes one starting value for all fields.
+
 ## [3.12.0] - 2026-12-02
 
 A minor release for consumers that keep many independent slices in one
