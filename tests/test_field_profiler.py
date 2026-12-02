@@ -107,7 +107,7 @@ class TestEmitConfig:
         assert abs(sum(weights.values()) - 1.0) < 1e-3  # normalized (rounded seeds)
         assert out["agreement_thresholds"]["email"] == 0.95
         assert "lower" in out["transformers"]["email"]
-        assert out["m_priors"]["name"] > out["u_priors"]["name"]
+        assert "m_priors" not in out and "u_priors" not in out  # not settings
 
 
 # ---------------------------------------------------------------------------
@@ -205,3 +205,25 @@ def test_invalid_field_algorithm_is_a_validation_error():
         "similarity": {"field_algorithms": {"label": "hamming"}},
     }})
     assert any("field_algorithms['label']" in e for e in config.validate())
+
+
+def test_every_key_of_the_emitted_section_is_one_the_pipeline_reads():
+    """It carried m_priors and u_priors, which nothing reads, so every generated
+    config raised the unknown-key warning."""
+    import warnings
+
+    from entity_resolution.config.er_config import ERPipelineConfig
+
+    profile = {"collection": "people", "sampled_docs": 50, "fields": {
+        name: {"type": ftype, "completeness": 1.0, "stats": {}, "config": field_config(name, ftype)}
+        for name, ftype in [("name", "person_name"), ("email", "email"), ("phone", "phone"),
+                            ("employer", "org_name"), ("label", "phrase"), ("dob", "date")]
+    }}
+    similarity = FieldProfiler(db=None, collection="people").emit_similarity_config(profile)["similarity"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        config = ERPipelineConfig.from_dict({"entity_resolution": {
+            "collection_name": "people", "blocking": {"strategy": "exact", "fields": ["email"]},
+            "similarity": similarity,
+        }})
+    assert config.validate() == []
