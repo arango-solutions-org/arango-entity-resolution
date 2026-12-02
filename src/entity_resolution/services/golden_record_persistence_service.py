@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from arango.database import StandardDatabase
 
 from ..utils.graph_utils import extract_key_from_vertex_id, format_vertex_id
+from ..utils.scope import record_in_scope_conditions, validate_scope
 
 
 SYSTEM_FIELDS = {"_key", "_id", "_rev", "_from", "_to"}
@@ -46,6 +47,7 @@ GOLDEN_METADATA_FIELDS = {
     "fieldProvenance",
     "fieldOverrides",
     "editedBy",
+    "resolutionScope",
 }
 
 MERGE_STRATEGIES = ("field_voting", "most_complete", "most_recent", "source_priority")
@@ -110,8 +112,13 @@ class GoldenRecordPersistenceService:
         recency_field: Optional[str] = None,
         source_field: Optional[str] = None,
         source_priority: Optional[Sequence[str]] = None,
+        scope: Optional[Dict[str, Any]] = None,
     ):
         self.db = db
+        #: ``{field: value}``: build golden records from this scope's clusters
+        #: only, and retire only this scope's records and edges. Unscoped, a
+        #: run treats every cluster of the source collection as its own.
+        self.scope = validate_scope(scope)
         self.source_collection_name = source_collection
         self.cluster_collection_name = cluster_collection
         self.golden_collection_name = golden_collection
@@ -171,7 +178,7 @@ class GoldenRecordPersistenceService:
         golden_docs: List[Dict[str, Any]] = []
         resolved_edges: List[Dict[str, Any]] = []
 
-        for cluster in self.cluster_collection:
+        for cluster in self._clusters():
             member_ids = self._get_cluster_member_ids(cluster)
             if len(member_ids) < min_cluster_size:
                 continue
@@ -228,6 +235,8 @@ class GoldenRecordPersistenceService:
                 "method": method,
                 "mergeStrategy": self.merge_strategy,
             }
+            if self.scope:
+                golden_doc["resolutionScope"] = dict(self.scope)
             if self.include_provenance:
                 golden_doc["fieldProvenance"] = provenance
 
@@ -268,6 +277,37 @@ class GoldenRecordPersistenceService:
             "golden_records_flagged_stale": flagged_stale,
         }
 
+    def _clusters(self):
+        """The clusters this run builds from: all, or those of its scope."""
+        if not self.scope:
+            return iter(self.cluster_collection)
+        return self.db.aql.execute(
+            "FOR c IN @@clusters FILTER c.scope == @scope RETURN c",
+            bind_vars={"@clusters": self.cluster_collection_name, "scope": self.scope},
+        )
+
+    def _scope_filters(self, bind_vars: Dict[str, Any]) -> Tuple[str, str]:
+        """AQL filters limiting retirement to this run's scope.
+
+        An edge belongs to the scope when its source record does. A golden
+        record does when it is stamped with the scope, or is unstamped and its
+        first member is a record in the scope, which covers records written
+        before the scope was configured.
+        """
+        if not self.scope:
+            return "", ""
+        bind_vars["scope"] = self.scope
+        record = " AND ".join(record_in_scope_conditions("r", self.scope, bind_vars))
+        first = " AND ".join(record_in_scope_conditions("m", self.scope, bind_vars))
+        edge_filter = (
+            "FILTER (LET r = DOCUMENT(e._from) RETURN r != null AND " + record + ")[0]"
+        )
+        golden_filter = (
+            "FILTER g.resolutionScope == @scope OR (g.resolutionScope == null AND "
+            "(LET m = DOCUMENT(FIRST(g.memberIds || [])) RETURN m != null AND " + first + ")[0])"
+        )
+        return edge_filter, golden_filter
+
     def _retire_superseded(self, live_golden_keys: set, live_edge_keys: set) -> Tuple[int, int]:
         """Bring the graph in line with the clusters as they are now.
 
@@ -283,10 +323,13 @@ class GoldenRecordPersistenceService:
         FeedbackApplicationService already uses for a cluster changed by a verdict.
         """
         prefix = f"{self.source_collection_name}/"
+        scope_binds: Dict[str, Any] = {}
+        edge_scope, golden_scope = self._scope_filters(scope_binds)
         superseded_edges = [
             key for key in self.db.aql.execute(
-                "FOR e IN @@edges FILTER STARTS_WITH(e._from, @prefix) RETURN e._key",
-                bind_vars={"@edges": self.resolved_edge_collection_name, "prefix": prefix},
+                "FOR e IN @@edges FILTER STARTS_WITH(e._from, @prefix) " + edge_scope + " RETURN e._key",
+                bind_vars={"@edges": self.resolved_edge_collection_name, "prefix": prefix,
+                           **{k: v for k, v in scope_binds.items() if k != "scope"}},
             )
             if key not in live_edge_keys
         ]
@@ -300,9 +343,10 @@ class GoldenRecordPersistenceService:
                 FOR g IN @@golden
                     FILTER g.stale != true
                     FILTER LENGTH(FOR m IN (g.memberIds || []) FILTER STARTS_WITH(m, @prefix) LIMIT 1 RETURN 1) > 0
+                    """ + golden_scope + """
                     RETURN g._key
                 """,
-                bind_vars={"@golden": self.golden_collection_name, "prefix": prefix},
+                bind_vars={"@golden": self.golden_collection_name, "prefix": prefix, **scope_binds},
             )
             if key not in live_golden_keys
         ]

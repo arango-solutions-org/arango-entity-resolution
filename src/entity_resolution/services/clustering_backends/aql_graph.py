@@ -9,9 +9,10 @@ available memory.
 from __future__ import annotations
 
 import logging
-from typing import List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from ...utils.graph_utils import extract_key_from_vertex_id
+from ...utils.scope import active_edges_query, validate_scope
 from ...utils.validation import validate_collection_name
 
 logger = logging.getLogger(__name__)
@@ -31,11 +32,14 @@ class AQLGraphBackend:
         edge_collection_name: str,
         vertex_collection: Optional[str] = None,
         graph_name: Optional[str] = None,
+        scope: Optional[Mapping[str, Any]] = None,
     ):
         self.db = db
         self.edge_collection_name = edge_collection_name
         self.vertex_collection = vertex_collection
         self.graph_name = graph_name
+        #: Only paths whose every record is in scope are followed.
+        self.scope = dict(scope) if scope else None
 
     def _get_vertex_collections(self) -> List[str]:
         if self.vertex_collection:
@@ -60,22 +64,21 @@ class AQLGraphBackend:
         vertex_collections = self._get_vertex_collections()
         with_clause = f"WITH {', '.join(vertex_collections)}" if vertex_collections else ""
 
-        # Suppressed edges (human/LLM "not a match" verdicts) are excluded so
-        # they neither seed vertices nor connect components.
-        vertices_query = """
-        LET from_vertices = (
-            FOR e IN @@edge_collection FILTER e.suppressed != true RETURN DISTINCT e._from
+        # Suppressed edges (human/LLM "not a match" verdicts), and edges
+        # outside the scope, are excluded so they neither seed vertices nor
+        # connect components.
+        seed_bind: Dict[str, Any] = {}
+        edges_query = active_edges_query(
+            self.edge_collection_name, self.vertex_collection, self.scope, seed_bind
         )
-        LET to_vertices = (
-            FOR e IN @@edge_collection FILTER e.suppressed != true RETURN DISTINCT e._to
-        )
-        RETURN UNION_DISTINCT(from_vertices, to_vertices)
-        """
-        edge_bind = {"@edge_collection": self.edge_collection_name}
+        all_vertices = sorted({vid for pair in self.db.aql.execute(edges_query, bind_vars=seed_bind)
+                               for vid in pair})
 
-        cursor = self.db.aql.execute(vertices_query, bind_vars=edge_bind)
-        cursor_list = list(cursor)
-        all_vertices = cursor_list[0] if cursor_list else []
+        path_bind: Dict[str, Any] = {}
+        path_filter = "FILTER p.edges[*].suppressed ALL != true"
+        for i, field in enumerate(sorted(validate_scope(self.scope) or {})):
+            path_bind[f"scope_{i}"] = self.scope[field]
+            path_filter += f" AND p.vertices[*].{field} ALL == @scope_{i}"
 
         if not all_vertices:
             return []
@@ -88,13 +91,13 @@ class AQLGraphBackend:
                 continue
 
             # A vertex belongs to the component only if reachable by a path
-            # whose every edge is non-suppressed; suppressed edges must not
-            # bridge two otherwise-separate components.
+            # whose every edge is non-suppressed and, under a scope, whose
+            # every record is in scope; neither may bridge two components.
             component_query = f"""
             {with_clause}
             FOR v, e, p IN 0..999999 ANY @start_vertex @@edge_collection
                 OPTIONS {{uniqueVertices: "global", bfs: true}}
-                FILTER p.edges[*].suppressed ALL != true
+                {path_filter}
                 RETURN DISTINCT v._id
             """
 
@@ -104,6 +107,7 @@ class AQLGraphBackend:
                     bind_vars={
                         "start_vertex": start_vertex,
                         "@edge_collection": self.edge_collection_name,
+                        **path_bind,
                     },
                 )
                 component_vertices = list(cursor)

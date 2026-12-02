@@ -6,7 +6,7 @@ AQL graph traversal. Provides production-grade clustering with validation
 and comprehensive statistics.
 """
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Mapping, Optional
 from arango.database import StandardDatabase
 from arango.collection import EdgeCollection, StandardCollection
 import time
@@ -14,6 +14,7 @@ from datetime import datetime
 import logging
 
 from ..utils.graph_utils import format_vertex_id, extract_key_from_vertex_id
+from ..utils.scope import active_edges_query, cluster_key_for, record_in_scope_conditions, validate_scope
 from ..utils.validation import validate_collection_name
 
 
@@ -66,6 +67,7 @@ class WCCClusteringService:
         auto_select_threshold_edges: int = 2_000_000,
         sparse_backend_enabled: bool = True,
         gae_config=None,
+        scope: Optional[Mapping[str, Any]] = None,
     ):
         """
         Initialize WCC clustering service.
@@ -86,6 +88,11 @@ class WCCClusteringService:
                 ``python_sparse`` or GAE. Default 2M.
             sparse_backend_enabled: Whether ``auto`` may select ``python_sparse``.
             gae_config: Optional GAEClusteringConfig for GAE backend.
+            scope: Optional ``{field: value}``. Only edges whose two records
+                carry these values are clustered; storing replaces only this
+                scope's clusters, which get stable keys (the scope's values plus
+                a hash of the members) and carry the scope. Needs
+                ``vertex_collection``.
         """
         import warnings
 
@@ -98,6 +105,9 @@ class WCCClusteringService:
         self.auto_select_threshold_edges = auto_select_threshold_edges
         self.sparse_backend_enabled = sparse_backend_enabled
         self.gae_config = gae_config
+        self.scope = validate_scope(scope)
+        if self.scope and not vertex_collection:
+            raise ValueError("a scoped clustering run needs vertex_collection")
 
         if use_bulk_fetch is not None:
             warnings.warn(
@@ -176,7 +186,7 @@ class WCCClusteringService:
         # Store results if requested
         if store_results:
             if truncate_existing:
-                self.cluster_collection.truncate()
+                self._remove_existing_clusters()
             self._store_clusters(filtered_clusters)
         
         execution_time = time.time() - start_time
@@ -386,22 +396,22 @@ class WCCClusteringService:
             return self._auto_select_backend()
         if self.backend == "python_union_find":
             return PythonUnionFindBackend(
-                self.db, self.edge_collection_name, self.vertex_collection
+                self.db, self.edge_collection_name, self.vertex_collection, scope=self.scope
             )
         if self.backend in ("python_dfs", "bulk_python_dfs"):
             return PythonDFSBackend(
-                self.db, self.edge_collection_name, self.vertex_collection
+                self.db, self.edge_collection_name, self.vertex_collection, scope=self.scope
             )
         if self.backend == "python_sparse":
             from .clustering_backends.python_sparse import PythonSparseBackend
             return PythonSparseBackend(
-                self.db, self.edge_collection_name, self.vertex_collection
+                self.db, self.edge_collection_name, self.vertex_collection, scope=self.scope
             )
         if self.backend == "gae_wcc":
             from .clustering_backends.gae_wcc import GAEWCCBackend
             return GAEWCCBackend(
                 self.db, self.edge_collection_name, self.vertex_collection,
-                self.gae_config,
+                self.gae_config, scope=self.scope,
             )
         if self.backend == "aql_graph":
             return AQLGraphBackend(
@@ -409,6 +419,7 @@ class WCCClusteringService:
                 self.edge_collection_name,
                 self.vertex_collection,
                 self.graph_name,
+                scope=self.scope,
             )
         raise ValueError(f"Unknown clustering backend: {self.backend!r}")
 
@@ -430,7 +441,7 @@ class WCCClusteringService:
                 from .clustering_backends.gae_wcc import GAEWCCBackend
                 gae = GAEWCCBackend(
                     self.db, self.edge_collection_name,
-                    self.vertex_collection, self.gae_config,
+                    self.vertex_collection, self.gae_config, scope=self.scope,
                 )
                 if gae.is_available():
                     self.logger.info("Auto-selected gae_wcc (GAE available, edge_count > threshold)")
@@ -445,19 +456,49 @@ class WCCClusteringService:
                 from .clustering_backends.python_sparse import PythonSparseBackend
                 self.logger.info("Auto-selected python_sparse (edge_count > threshold)")
                 return PythonSparseBackend(
-                    self.db, self.edge_collection_name, self.vertex_collection
+                    self.db, self.edge_collection_name, self.vertex_collection,
+                    scope=self.scope,
                 )
             except ImportError:
                 self.logger.info("scipy not available; falling back to python_union_find")
 
         self.logger.info("Auto-selected python_union_find")
         return PythonUnionFindBackend(
-            self.db, self.edge_collection_name, self.vertex_collection
+            self.db, self.edge_collection_name, self.vertex_collection, scope=self.scope
+        )
+
+    def _remove_existing_clusters(self) -> None:
+        """Clear the clusters this run replaces: all of them, or one scope's.
+
+        A scoped run removes the clusters stamped with its scope, and unstamped
+        ones whose first member is a record in it, which is what a steward's
+        re-cluster or an unscoped earlier run leaves behind. Other scopes'
+        clusters are untouched; truncating them is what made a shared cluster
+        collection unusable.
+        """
+        if not self.scope:
+            self.cluster_collection.truncate()
+            return
+        bind_vars: Dict[str, Any] = {
+            "@clusters": self.cluster_collection_name, "scope": self.scope,
+        }
+        first = " AND ".join(record_in_scope_conditions("m", self.scope, bind_vars))
+        self.db.aql.execute(
+            "FOR c IN @@clusters "
+            "FILTER c.scope == @scope OR (c.scope == null AND "
+            "  (LET m = DOCUMENT(FIRST(c.members || [])) RETURN m != null AND " + first + ")[0]) "
+            "REMOVE c IN @@clusters",
+            bind_vars=bind_vars,
         )
 
     def _store_clusters(self, clusters: List[List[str]]):
         """
         Store clusters in the cluster collection.
+
+        Unscoped clusters keep their positional keys (``cluster_000000``...).
+        Scoped clusters are keyed by :func:`cluster_key_for`, so the same
+        members in the same scope always land on the same document, and carry
+        ``scope``.
         
         Args:
             clusters: List of clusters to store
@@ -466,24 +507,29 @@ class WCCClusteringService:
         quality_by_members = self._compute_cluster_quality(clusters)
         
         for i, cluster_members in enumerate(clusters):
-            cluster_doc = {
-                '_key': f'cluster_{i:06d}',
-                'cluster_id': i,
+            if self.scope:
+                key = cluster_key_for(cluster_members, self.scope)
+                cluster_doc = {'_key': key, 'cluster_id': key, 'scope': dict(self.scope)}
+            else:
+                cluster_doc = {'_key': f'cluster_{i:06d}', 'cluster_id': i}
+            cluster_doc.update({
                 'size': len(cluster_members),
                 'members': [self._format_vertex_id(k) for k in cluster_members],
                 'member_keys': cluster_members,
                 'timestamp': datetime.now().isoformat(),
                 'method': 'aql_graph_traversal'
-            }
+            })
             cluster_doc.update(quality_by_members.get(tuple(sorted(cluster_members)), {}))
             cluster_docs.append(cluster_doc)
         
         if cluster_docs:
-            # Insert in batches
+            # Insert in batches. A scoped key may already hold a steward
+            # re-cluster of the same members, so scoped writes replace it.
+            write_options = {'overwrite_mode': 'replace'} if self.scope else {}
             batch_size = 1000
             for i in range(0, len(cluster_docs), batch_size):
                 batch = cluster_docs[i:i + batch_size]
-                self.cluster_collection.insert_many(batch)
+                self.cluster_collection.insert_many(batch, **write_options)
 
     def _compute_cluster_quality(self, clusters: List[List[str]]) -> Dict[tuple[str, ...], Dict[str, Any]]:
         """Compute quality metrics for stored clusters from existing edge similarities."""
@@ -497,22 +543,15 @@ class WCCClusteringService:
                 membership[member] = cluster_key
 
         # Suppressed edges are excluded from quality metrics so coherence
-        # reflects the post-feedback graph.
-        edges_query = """
-        FOR e IN @@edge_collection
-            FILTER e.suppressed != true
-            RETURN {
-                from: e._from,
-                to: e._to,
-                similarity: e.similarity
-            }
-        """
+        # reflects the post-feedback graph; a scope reads only its own edges.
+        bind_vars: Dict[str, Any] = {}
+        edges_query = active_edges_query(
+            self.edge_collection_name, self.vertex_collection, self.scope, bind_vars,
+            tail="RETURN {from: e._from, to: e._to, similarity: e.similarity}",
+        )
 
         try:
-            cursor = self.db.aql.execute(
-                edges_query,
-                bind_vars={"@edge_collection": self.edge_collection_name},
-            )
+            cursor = self.db.aql.execute(edges_query, bind_vars=bind_vars)
             edges = list(cursor)
         except Exception as exc:
             self.logger.warning("Failed to compute cluster quality metadata: %s", exc)

@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from ...utils.graph_utils import extract_key_from_vertex_id
+from ...utils.scope import active_edges_query
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +33,13 @@ class PythonSparseBackend:
         db,
         edge_collection_name: str,
         vertex_collection: Optional[str] = None,
+        scope: Optional[Mapping[str, Any]] = None,
     ):
         self.db = db
         self.edge_collection_name = edge_collection_name
         self.vertex_collection = vertex_collection
+        #: Only edges whose two records are in scope are followed.
+        self.scope = dict(scope) if scope else None
 
     def cluster(self) -> List[List[str]]:
         try:
@@ -48,12 +52,13 @@ class PythonSparseBackend:
             )
 
         logger.info("Fetching edges from %s for sparse WCC...", self.edge_collection_name)
-        # Exclude suppressed edges (human/LLM "not a match" verdicts).
-        cursor = self.db.aql.execute(
-            "FOR e IN @@collection FILTER e.suppressed != true RETURN [e._from, e._to]",
-            bind_vars={"@collection": self.edge_collection_name},
+        # Exclude suppressed edges (human/LLM "not a match" verdicts), and
+        # edges outside the scope.
+        bind_vars: Dict[str, Any] = {}
+        query = active_edges_query(
+            self.edge_collection_name, self.vertex_collection, self.scope, bind_vars
         )
-        edges = list(cursor)
+        edges = list(self.db.aql.execute(query, bind_vars=bind_vars))
 
         if not edges:
             logger.warning("No edges found in collection")

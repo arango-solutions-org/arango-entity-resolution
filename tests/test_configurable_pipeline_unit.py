@@ -6,6 +6,8 @@ from typing import Optional, Any
 
 import pytest
 
+from entity_resolution.config.edges_config import EdgesConfig
+from entity_resolution.config.er_config import ERPipelineConfig
 from entity_resolution.core.configurable_pipeline import ConfigurableERPipeline
 
 
@@ -110,7 +112,12 @@ class _FakeConfig:
         self.clustering = _ClusteringCfg(store_results=store_clusters)
         self.active_learning = active_learning if active_learning is not None else _ActiveLearningCfg()
         self.embedding = embedding
-        self.edges = object()
+        self.edges = EdgesConfig()
+        self.scope = None
+
+    # The real methods, not copies: they read only scope and blocking.filters.
+    effective_scope = ERPipelineConfig.effective_scope
+    effective_blocking_filters = ERPipelineConfig.effective_blocking_filters
 
     def validate(self):
         return []

@@ -131,7 +131,8 @@ class SimilarityEdgeService:
         self,
         matches: List[Tuple[str, str, float]],
         metadata: Optional[Dict[str, Any]] = None,
-        bidirectional: bool = False
+        bidirectional: bool = False,
+        update_existing: bool = False,
     ) -> int:
         """
         Create similarity edges in bulk.
@@ -147,6 +148,11 @@ class SimilarityEdgeService:
                 }
             bidirectional: If True, create edges in both directions.
                 Default False (unidirectional edges).
+            update_existing: When an edge with the same deterministic key
+                exists, merge this run's score and metadata into it instead of
+                leaving it as first written. Attributes this run does not write,
+                such as a steward's ``suppressed``/``confirmed`` verdict, are
+                kept. Default False (the first write wins).
         
         Returns:
             Number of edges created
@@ -206,10 +212,9 @@ class SimilarityEdgeService:
             # Insert batch
             if batch_edges:
                 try:
-                    # Use overwrite mode when deterministic keys are enabled
-                    # This makes edge creation idempotent
-                    overwrite_mode = 'ignore' if self.use_deterministic_keys else None
-                    self.edge_collection.insert_many(batch_edges, overwrite_mode=overwrite_mode)
+                    self.edge_collection.insert_many(
+                        batch_edges, overwrite_mode=self._overwrite_mode(update_existing)
+                    )
                     edges_created += len(batch_edges)
                     batch_count += 1
                 except Exception as e:
@@ -225,7 +230,8 @@ class SimilarityEdgeService:
     def create_edges_detailed(
         self,
         matches: List[Dict[str, Any]],
-        bidirectional: bool = False
+        bidirectional: bool = False,
+        update_existing: bool = False,
     ) -> int:
         """
         Create edges with per-edge metadata.
@@ -247,6 +253,8 @@ class SimilarityEdgeService:
                     ...
                 ]
             bidirectional: If True, create edges in both directions
+            update_existing: As in :meth:`create_edges`: merge into an existing
+                edge rather than leave it as first written; verdicts are kept.
         
         Returns:
             Number of edges created
@@ -312,9 +320,9 @@ class SimilarityEdgeService:
             # Insert batch
             if batch_edges:
                 try:
-                    # Use overwrite mode when deterministic keys are enabled
-                    overwrite_mode = 'ignore' if self.use_deterministic_keys else None
-                    self.edge_collection.insert_many(batch_edges, overwrite_mode=overwrite_mode)
+                    self.edge_collection.insert_many(
+                        batch_edges, overwrite_mode=self._overwrite_mode(update_existing)
+                    )
                     edges_created += len(batch_edges)
                     batch_count += 1
                 except Exception as e:
@@ -326,6 +334,18 @@ class SimilarityEdgeService:
         
         return edges_created
     
+    def _overwrite_mode(self, update_existing: bool) -> Optional[str]:
+        """How a write meets an edge already stored under the same key.
+
+        Deterministic keys make reruns idempotent. ``ignore`` keeps the edge as
+        first written; ``update`` merges the new attributes into it, which
+        refreshes the score and metadata and keeps a verdict, since a run never
+        writes the verdict attributes. Random keys never collide.
+        """
+        if not self.use_deterministic_keys:
+            return None
+        return 'update' if update_existing else 'ignore'
+
     def clear_edges(
         self,
         method: Optional[str] = None,

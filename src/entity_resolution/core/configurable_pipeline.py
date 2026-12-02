@@ -616,7 +616,7 @@ class ConfigurableERPipeline:
             blocking_strategy = CollectBlockingStrategy(
                 db=self.db,
                 collection=self.config.collection_name,
-                filters=self.config.blocking.filters or None,
+                filters=self.config.effective_blocking_filters(),
                 blocking_fields=blocking_fields,
                 max_block_size=self.config.blocking.max_block_size,
                 min_block_size=self.config.blocking.min_block_size,
@@ -637,7 +637,7 @@ class ConfigurableERPipeline:
             blocking_strategy = VectorBlockingStrategy(
                 db=self.db,
                 collection=self.config.collection_name,
-                filters=self.config.blocking.filters or None,
+                filters=self.config.effective_blocking_filters(),
                 embedding_field=embedding_field or 'embedding_vector',
                 similarity_threshold=self.config.blocking.similarity_threshold,
                 limit_per_entity=self.config.blocking.limit_per_entity,
@@ -654,7 +654,7 @@ class ConfigurableERPipeline:
             blocking_strategy = LSHBlockingStrategy(
                 db=self.db,
                 collection=self.config.collection_name,
-                filters=self.config.blocking.filters or None,
+                filters=self.config.effective_blocking_filters(),
                 embedding_field=embedding_field or 'embedding_vector',
                 num_hash_tables=self.config.blocking.num_hash_tables,
                 num_hyperplanes=self.config.blocking.num_hyperplanes,
@@ -669,7 +669,7 @@ class ConfigurableERPipeline:
             blocking_strategy = GraphEmbeddingBlockingStrategy(
                 db=self.db,
                 collection=self.config.collection_name,
-                filters=self.config.blocking.filters or None,
+                filters=self.config.effective_blocking_filters(),
                 edge_collection=self.config.blocking.edge_collection,
                 embedding_field=embedding_field,
                 similarity_threshold=self.config.blocking.similarity_threshold,
@@ -743,7 +743,7 @@ class ConfigurableERPipeline:
         candidates = list(BM25BlockingStrategy(
             db=self.db,
             collection=self.config.collection_name,
-            filters=self.config.blocking.filters or None,
+            filters=self.config.effective_blocking_filters(),
             search_view=search_view,
             search_field=search_field,
             blocking_field=blocking_field,
@@ -1199,15 +1199,48 @@ class ConfigurableERPipeline:
             batch_size=1000
         )
         
-        edges_created = edge_service.create_edges(
-            matches=matches,
-            metadata={
-                'timestamp': time.strftime('%Y-%m-%dT%H:%M:%S'),
-                'method': 'configurable_pipeline'
+        # Caller metadata, then the scope: an edge must never claim a scope its
+        # records are not in, and validate() rejects metadata that disagrees.
+        # update_existing: a rerun refreshes score and metadata on an edge it
+        # finds again, and never touches a steward's verdict flags.
+        metadata = {
+            'method': 'configurable_pipeline',
+            **self.config.edges.metadata,
+            **(self.config.effective_scope() or {}),
+        }
+        if not self.config.edges.include_field_scores:
+            return edge_service.create_edges(
+                matches=matches, metadata=metadata, update_existing=True,
+            )
+
+        field_scores = self._field_scores_for(matches)
+        detailed = [
+            {
+                'doc1_key': key1,
+                'doc2_key': key2,
+                'similarity': round(score, 4),
+                'field_scores': field_scores.get((key1, key2), {}),
+                **metadata,
             }
+            for key1, key2, score in matches
+        ]
+        return edge_service.create_edges_detailed(detailed, update_existing=True)
+
+    def _field_scores_for(self, matches: list) -> Dict[tuple, Dict[str, Any]]:
+        """Per-field scores behind each match, for ``edges.include_field_scores``.
+
+        Computed for the matches only, after any threshold inference or LLM
+        review has decided which pairs they are, so every similarity path
+        yields the same edges. A score an LLM overrode keeps its override as
+        ``similarity``; the field scores are the comparison it reviewed.
+        Unobserved fields stay ``None``, which is not a disagreement.
+        """
+        detailed = self.build_similarity_service().compute_similarities_detailed(
+            candidate_pairs=[(key1, key2) for key1, key2, _ in matches],
+            threshold=0.0,
+            preserve_missing=True,
         )
-        
-        return edges_created
+        return {(d['doc1_key'], d['doc2_key']): d['field_scores'] for d in detailed}
     
     def _warn_on_legacy_vertex_ids(self) -> None:
         """Say so when the edge collection still holds edges from 3.10.2 or earlier.
@@ -1253,6 +1286,7 @@ class ConfigurableERPipeline:
             auto_select_threshold_edges=self.config.clustering.auto_select_threshold_edges,
             sparse_backend_enabled=self.config.clustering.sparse_backend_enabled,
             gae_config=self.config.clustering.gae,
+            scope=self.config.effective_scope(),
         )
         
         clusters = clustering_service.cluster(
