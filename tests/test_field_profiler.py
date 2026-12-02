@@ -202,6 +202,6 @@ def test_invalid_field_algorithm_is_a_validation_error():
 
     config = ERPipelineConfig.from_dict({"entity_resolution": {
         "blocking": {"strategy": "exact", "fields": ["label"]},
-        "similarity": {"field_algorithms": {"label": "cosine"}},
+        "similarity": {"field_algorithms": {"label": "hamming"}},
     }})
     assert any("field_algorithms['label']" in e for e in config.validate())
