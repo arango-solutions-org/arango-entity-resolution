@@ -52,8 +52,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # pyproject.toml claims 3.10-3.12 support, so all three are tested.
-        python-version: ["3.10", "3.11", "3.12"]
+        # pyproject.toml claims 3.10-3.13 support, so all four are tested.
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
     - uses: actions/checkout@v4
 
