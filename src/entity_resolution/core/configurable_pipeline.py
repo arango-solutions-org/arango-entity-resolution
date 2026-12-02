@@ -616,6 +616,7 @@ class ConfigurableERPipeline:
             blocking_strategy = CollectBlockingStrategy(
                 db=self.db,
                 collection=self.config.collection_name,
+                filters=self.config.blocking.filters or None,
                 blocking_fields=blocking_fields,
                 max_block_size=self.config.blocking.max_block_size,
                 min_block_size=self.config.blocking.min_block_size,
@@ -636,6 +637,7 @@ class ConfigurableERPipeline:
             blocking_strategy = VectorBlockingStrategy(
                 db=self.db,
                 collection=self.config.collection_name,
+                filters=self.config.blocking.filters or None,
                 embedding_field=embedding_field or 'embedding_vector',
                 similarity_threshold=self.config.blocking.similarity_threshold,
                 limit_per_entity=self.config.blocking.limit_per_entity,
@@ -652,6 +654,7 @@ class ConfigurableERPipeline:
             blocking_strategy = LSHBlockingStrategy(
                 db=self.db,
                 collection=self.config.collection_name,
+                filters=self.config.blocking.filters or None,
                 embedding_field=embedding_field or 'embedding_vector',
                 num_hash_tables=self.config.blocking.num_hash_tables,
                 num_hyperplanes=self.config.blocking.num_hyperplanes,
@@ -666,6 +669,7 @@ class ConfigurableERPipeline:
             blocking_strategy = GraphEmbeddingBlockingStrategy(
                 db=self.db,
                 collection=self.config.collection_name,
+                filters=self.config.blocking.filters or None,
                 edge_collection=self.config.blocking.edge_collection,
                 embedding_field=embedding_field,
                 similarity_threshold=self.config.blocking.similarity_threshold,
@@ -739,6 +743,7 @@ class ConfigurableERPipeline:
         candidates = list(BM25BlockingStrategy(
             db=self.db,
             collection=self.config.collection_name,
+            filters=self.config.blocking.filters or None,
             search_view=search_view,
             search_field=search_field,
             blocking_field=blocking_field,

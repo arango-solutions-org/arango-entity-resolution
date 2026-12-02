@@ -105,6 +105,21 @@ Six strategies can be selected from pipeline configuration with
 | **Graph Traversal** | library only: `GraphTraversalBlockingStrategy` | Shared-identifier network analysis |
 | **Shard-Parallel** | library only: `ShardParallelBlockingStrategy` | Optimised for sharded ArangoDB clusters |
 
+`blocking.filters` restricts blocking to the records that match it, on **both** sides of every candidate pair, for every strategy above. Use it to resolve one scope of a collection that holds several, such as one ontology among many:
+
+```yaml
+blocking:
+  strategy: bm25
+  search_field: label
+  filters:
+    ontology_id: {equals: onto_a}
+    expired: {in: [NEVER]}
+```
+
+Operators: `not_null`, `equals`, `not_equal`, `in`, `min_length`, `max_length`, `contains` and `regex`. Every value is bound as a query parameter, and an unknown operator is an error rather than being skipped. Vector search applies the candidate-side filter after the index's top-k and over-fetches to compensate, so a narrow filter in a large collection can still return fewer neighbours than `limit_per_entity`.
+
+A config key that nothing reads, usually a misspelling, raises a `UserWarning` naming it and the key it most resembles, instead of silently running the default.
+
 ### Clustering Backends
 
 The default `backend: auto` selects the best available backend based on edge count, optional dependencies, and whether the ArangoDB Graph Analytics Engine is reachable:

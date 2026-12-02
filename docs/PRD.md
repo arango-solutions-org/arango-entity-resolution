@@ -36,7 +36,7 @@ Provide a practical, ArangoDB-native entity-resolution toolkit that supports:
 ### Core Resolution Workflow
 
 - Candidate generation through exact/COLLECT, BM25, vector, LSH, geographic, and graph-traversal blocking paths
-- **BM25 text blocking** defaults to disjunctive token match (`match_mode: tokens`), ranked by BM25 score. Legacy phrase match (`match_mode: phrase`) remains for backward compatibility but is near-exact and unsuitable for noisy product text. BM25 searches one field and filters on at most one. It reads `blocking.search_field` (falling back, with a warning, to the first entry of `blocking.fields`) and takes an equality filter only from an explicit `blocking.blocking_field`; other `fields` entries are ignored with a warning. A computed field cannot be the search or filter field, since the view indexes stored attributes. Zero candidates from a non-empty collection are reported as a likely misconfiguration, never as a clean result.
+- **BM25 text blocking** defaults to disjunctive token match (`match_mode: tokens`), ranked by BM25 score. Legacy phrase match (`match_mode: phrase`) remains for backward compatibility but is near-exact and unsuitable for noisy product text. BM25 searches one field, matches on at most one blocking field, and applies `blocking.filters` to both sides. It reads `blocking.search_field` (falling back, with a warning, to the first entry of `blocking.fields`) and takes an equality filter only from an explicit `blocking.blocking_field`; other `fields` entries are ignored with a warning. A computed field cannot be the search or filter field, since the view indexes stored attributes. Zero candidates from a non-empty collection are reported as a likely misconfiguration, never as a clean result.
 - Weighted similarity scoring with configurable field weights
 - Config-driven pipelines via `ERPipelineConfig` and `ConfigurableERPipeline`
 - Similarity edge creation and WCC clustering with pluggable backends
@@ -136,6 +136,10 @@ Provide a practical, ArangoDB-native entity-resolution toolkit that supports:
 The product must allow users to run ER pipelines from configuration without writing orchestration glue code.
 
 Similarity supports a per-field algorithm, so short names can use an edit-distance measure while phrases and titles use a token measure in the same run.
+
+Blocking can be restricted to a subset of the collection from pipeline config (`blocking.filters`, `{field: {operator: value}}`). A filter restricts *both* records of every candidate pair under every strategy, so one collection can hold several scopes and be resolved one scope at a time. An operator the product cannot honour is rejected, never skipped.
+
+A configuration key that no part of the product reads is reported to the user, naming the closest known key, rather than silently leaving its default in force.
 
 ### FR-2. Result Inspection
 

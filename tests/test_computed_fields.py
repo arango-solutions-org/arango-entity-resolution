@@ -174,7 +174,7 @@ class TestComputedFieldFiltering:
         
         # Should filter on "zip5", not "d.zip5"
         assert "FILTER _computed_zip5 != null" in query
-        assert "FILTER LENGTH(_computed_zip5) >= 5" in query
+        assert "FILTER LENGTH(_computed_zip5) >= @filter_zip5_min_length" in query
         assert "FILTER d.zip5" not in query  # Should NOT use d.zip5
     
     def test_filter_on_regular_field(self, mock_db):
@@ -195,7 +195,7 @@ class TestComputedFieldFiltering:
         # Regular field uses d.field
         assert "FILTER d.state != null" in query
         # Computed field uses variable name
-        assert "FILTER LENGTH(_computed_zip5) >= 5" in query
+        assert "FILTER LENGTH(_computed_zip5) >= @filter_zip5_min_length" in query
     
     def test_all_filter_types_on_computed_field(self, mock_db):
         """All filter types should work on computed fields."""
@@ -217,8 +217,8 @@ class TestComputedFieldFiltering:
         query, _ = strategy._build_collect_query()
         
         assert "FILTER _computed_phone_norm != null" in query
-        assert "FILTER LENGTH(_computed_phone_norm) >= 10" in query
-        assert "FILTER LENGTH(_computed_phone_norm) <= 15" in query
+        assert "FILTER LENGTH(_computed_phone_norm) >= @filter_phone_norm_min_length" in query
+        assert "FILTER LENGTH(_computed_phone_norm) <= @filter_phone_norm_max_length" in query
         # C2: not_equal values are in bind vars, not interpolated into the query
         assert "FILTER _computed_phone_norm != @" in query
 
@@ -410,9 +410,9 @@ class TestComputedFieldRealWorldScenarios:
         assert "FOR d IN companies" in query
         assert "LET _computed_zip5 = LEFT(d.POSTAL_CODE, 5)" in query
         assert "FILTER d.address != null" in query
-        assert "FILTER LENGTH(d.address) >= 5" in query
+        assert "FILTER LENGTH(d.address) >= @filter_address_min_length" in query
         assert "FILTER _computed_zip5 != null" in query
-        assert "FILTER LENGTH(_computed_zip5) >= 5" in query
+        assert "FILTER LENGTH(_computed_zip5) >= @filter_zip5_min_length" in query
         assert "COLLECT address = d.address, zip5 = _computed_zip5" in query
         assert "FILTER LENGTH(doc_keys) >= @min_block_size" in query
         assert "FILTER LENGTH(doc_keys) <= @max_block_size" in query
@@ -444,7 +444,7 @@ class TestComputedFieldRealWorldScenarios:
         
         assert "LET _computed_phone_digits = REGEX_REPLACE(d.phone_number, '[^0-9]', '')" in query
         assert "FILTER _computed_phone_digits != null" in query
-        assert "FILTER LENGTH(_computed_phone_digits) >= 10" in query
+        assert "FILTER LENGTH(_computed_phone_digits) >= @filter_phone_digits_min_length" in query
         # C2: not_equal values are in bind vars, not interpolated into the query
         assert "FILTER _computed_phone_digits != @" in query
         assert "COLLECT phone_digits = _computed_phone_digits, state = d.state" in query

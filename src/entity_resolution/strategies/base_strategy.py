@@ -11,6 +11,7 @@ from arango.database import StandardDatabase
 import time
 from datetime import datetime
 
+from ..utils.aql_builders import build_aql_filter_conditions, validate_field_filters
 from ..utils.validation import validate_collection_name, validate_field_name
 
 
@@ -50,13 +51,17 @@ class BlockingStrategy(ABC):
                         "max_length": 100,
                         "equals": "value",
                         "contains": "substring",
-                        "regex": "pattern"
+                        "regex": "pattern",
+                        "in": ["a", "b"]
                     }
                 }
+                Filters restrict *both* documents of every candidate pair.
+                An unknown operator raises here, at construction, rather than
+                being skipped when the query is built.
         """
         self.db = db
         self.collection = validate_collection_name(collection)
-        self.filters = filters or {}
+        self.filters = validate_field_filters(filters) or {}
         
         # Statistics tracking
         self._stats = {
@@ -127,59 +132,9 @@ class BlockingStrategy(ABC):
             being interpolated directly into the query string, which prevents
             AQL injection attacks.
         """
-        ref = field_ref_fn or (lambda name: f"d.{name}")
-        conditions: list[str] = []
-        bind_vars: dict[str, Any] = {}
-
-        for field_name, filters in field_filters.items():
-            if not isinstance(filters, dict):
-                continue
-
-            # Validate field name to prevent AQL injection
-            validate_field_name(field_name)
-            field_ref = ref(field_name)
-
-            # Not null filter
-            if filters.get('not_null'):
-                conditions.append(f"{field_ref} != null")
-
-            # Not equal filter (one value or a list of values to exclude)
-            if 'not_equal' in filters:
-                not_equal_values = filters['not_equal']
-                if not isinstance(not_equal_values, list):
-                    not_equal_values = [not_equal_values]
-                for i, value in enumerate(not_equal_values):
-                    var = f"_ne_{field_name}_{i}"
-                    bind_vars[var] = value
-                    conditions.append(f"{field_ref} != @{var}")
-
-            # Equals filter
-            if 'equals' in filters:
-                var = f"_eq_{field_name}"
-                bind_vars[var] = filters['equals']
-                conditions.append(f"{field_ref} == @{var}")
-
-            # Min length filter
-            if 'min_length' in filters:
-                conditions.append(f"LENGTH({field_ref}) >= {int(filters['min_length'])}")
-
-            # Max length filter
-            if 'max_length' in filters:
-                conditions.append(f"LENGTH({field_ref}) <= {int(filters['max_length'])}")
-
-            # Contains filter
-            if 'contains' in filters:
-                var = f"_contains_{field_name}"
-                bind_vars[var] = filters['contains']
-                conditions.append(f"CONTAINS({field_ref}, @{var})")
-
-            # Regex filter
-            if 'regex' in filters:
-                var = f"_regex_{field_name}"
-                bind_vars[var] = filters['regex']
-                conditions.append(f"REGEX_TEST({field_ref}, @{var})")
-
-        return conditions, bind_vars
+        return build_aql_filter_conditions(
+            field_filters, var_name="d", field_ref_fn=field_ref_fn, bind_var_prefix="filter",
+        )
 
     def _estimate_blocks_processed(self, pairs: List[Dict[str, Any]]) -> int:
         """

@@ -77,7 +77,7 @@ def test_find_all_pairs_applies_blocking_and_filters():
     )
     call = db.aql.calls[-1]
     assert "doc2.state == doc1.state" in call["query"]
-    assert call["bind_vars"]["filter_country"] == "US"
+    assert call["bind_vars"]["filter_country_equals"] == "US"
 
 
 def test_find_similar_vectors_uses_approx_near_cosine():

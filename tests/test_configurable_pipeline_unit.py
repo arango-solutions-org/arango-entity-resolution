@@ -23,6 +23,7 @@ class _BlockingCfg:
     num_hash_tables: int = 10
     num_hyperplanes: int = 8
     random_seed: Optional[int] = 42
+    filters: dict = field(default_factory=dict)
 
     def parse_fields(self) -> tuple:
         """Minimal implementation matching BlockingConfig.parse_fields() contract."""
@@ -537,10 +538,17 @@ class _FakeBM25Strategy:
     """Captures the fields passed to BM25BlockingStrategy for assertion."""
     captured: dict = {}
 
-    def __init__(self, db, collection, search_view, search_field, blocking_field):
+    def __init__(self, db, collection, search_view, search_field, blocking_field, filters=None):
+        # Every argument the pipeline passes must exist on the real class.
+        import inspect
+
+        from entity_resolution.strategies import BM25BlockingStrategy
+        real = inspect.signature(BM25BlockingStrategy.__init__).parameters
+        assert {"collection", "search_view", "search_field", "blocking_field", "filters"} <= set(real)
         _FakeBM25Strategy.captured = {
             "search_field": search_field,
             "blocking_field": blocking_field,
+            "filters": filters,
         }
 
     def generate_candidates(self):

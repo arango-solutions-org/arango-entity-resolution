@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 import json
 
+from ..utils.aql_builders import validate_field_filters
 from ..utils.constants import DEFAULT_SIMILARITY_THRESHOLD, DEFAULT_BATCH_SIZE
 
 
@@ -39,6 +40,7 @@ class BlockingConfig:
         edge_collection: Optional[str] = None,
         create_vector_index: bool = False,
         node2vec_params: Optional[Dict[str, Any]] = None,
+        filters: Optional[Dict[str, Dict[str, Any]]] = None,
     ):
         """
         Initialize blocking configuration.
@@ -87,6 +89,9 @@ class BlockingConfig:
         self.edge_collection = edge_collection
         self.create_vector_index = create_vector_index
         self.node2vec_params = node2vec_params or {}
+        #: {field: {operator: value}} applied to both records of every candidate
+        #: pair, by every strategy (see utils.aql_builders.FILTER_OPERATORS).
+        self.filters = filters or {}
     
     def parse_fields(self) -> tuple[list[str], dict[str, str]]:
         """
@@ -164,6 +169,7 @@ class BlockingConfig:
             edge_collection=config_dict.get('edge_collection'),
             create_vector_index=config_dict.get('create_vector_index', False),
             node2vec_params=config_dict.get('node2vec_params'),
+            filters=config_dict.get('filters'),
         )
     
     def to_dict(self) -> Dict[str, Any]:
@@ -192,6 +198,8 @@ class BlockingConfig:
             result['create_vector_index'] = self.create_vector_index
         if self.node2vec_params:
             result['node2vec_params'] = self.node2vec_params
+        if self.filters:
+            result['filters'] = self.filters
         return result
 
 
@@ -1259,6 +1267,82 @@ class CollectiveConfig:
         return errors
 
 
+
+class _ReadTracker(dict):
+    """A config section that records which keys its parser read.
+
+    ``get``, ``[]`` and ``in`` mark a key read, and every name asked for is
+    remembered, present or not, so a misspelling can be matched to it.
+    Iterating the whole mapping marks every key read: a parser that consumes
+    all keys has no unknown ones, and this never warns falsely. Values are
+    returned unwrapped, so no tracker ends up inside a config object.
+    """
+
+    def __init__(self, data: Any, prefix: str = ""):
+        super().__init__(data if isinstance(data, dict) else {})
+        self.prefix = prefix
+        self.read: set = set()
+        self.asked: set = set()
+        self.whole = False
+
+    def _mark(self, key: Any) -> None:
+        self.asked.add(key)
+        if dict.__contains__(self, key):
+            self.read.add(key)
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        self._mark(key)
+        return dict.get(self, key, default)
+
+    def __getitem__(self, key: Any) -> Any:
+        self._mark(key)
+        return dict.__getitem__(self, key)
+
+    def __contains__(self, key: Any) -> bool:
+        self._mark(key)
+        return dict.__contains__(self, key)
+
+    def _all(self):
+        self.whole = True
+
+    def __iter__(self):
+        self._all()
+        return dict.__iter__(self)
+
+    def keys(self):
+        self._all()
+        return dict.keys(self)
+
+    def items(self):
+        self._all()
+        return dict.items(self)
+
+    def values(self):
+        self._all()
+        return dict.values(self)
+
+    def unread(self) -> List[str]:
+        if self.whole:
+            return []
+        return sorted(str(k) for k in dict.keys(self) if k not in self.read)
+
+
+def _warn_unread_keys(sections: List["_ReadTracker"]) -> None:
+    import difflib
+    import warnings
+
+    messages = []
+    for sec in sections:
+        for key in sec.unread():
+            hint = difflib.get_close_matches(key, [str(a) for a in sec.asked], n=1)
+            messages.append(f"{sec.prefix}{key}" + (f" (did you mean {sec.prefix}{hint[0]}?)" if hint else ""))
+    if messages:
+        warnings.warn(
+            "Config keys that nothing reads were ignored, so their defaults apply: " + "; ".join(messages),
+            UserWarning,
+            stacklevel=3,
+        )
+
 class ERPipelineConfig:
     """
     Complete ER pipeline configuration.
@@ -1400,37 +1484,49 @@ class ERPipelineConfig:
         # Handle nested 'entity_resolution' key
         if 'entity_resolution' in config_dict:
             config_dict = config_dict['entity_resolution']
-        
+
+        # Every section parser reads its keys with .get(), so a misspelt key was
+        # dropped without a word and the default ran instead: the README's main
+        # example once resolved the wrong collection this way. Each section is
+        # read through a tracker, and keys nobody read are reported.
+        root = _ReadTracker(config_dict)
+        sections: List[_ReadTracker] = []
+
+        def section(name: str, parent: _ReadTracker = root, prefix: str = "") -> "_ReadTracker":
+            tracked = _ReadTracker(parent.get(name) or {}, f"{prefix}{name}.")
+            sections.append(tracked)
+            return tracked
+
         # Extract sub-configurations
-        blocking_config = BlockingConfig.from_dict(
-            config_dict.get('blocking', {})
-        )
-        similarity_config = SimilarityConfig.from_dict(
-            config_dict.get('similarity', {})
-        )
-        clustering_config = ClusteringConfig.from_dict(
-            config_dict.get('clustering', {})
-        )
+        blocking_config = BlockingConfig.from_dict(section('blocking'))
+        similarity_config = SimilarityConfig.from_dict(section('similarity'))
+        clustering_config = ClusteringConfig.from_dict(section('clustering'))
         embedding_config = None
-        if 'embedding' in config_dict:
-            embedding_config = EmbeddingConfig.from_dict(config_dict.get('embedding', {}))
+        if 'embedding' in root:
+            embedding_config = EmbeddingConfig.from_dict(section('embedding'))
         active_learning_config = None
-        if 'active_learning' in config_dict:
-            active_learning_config = ActiveLearningConfig.from_dict(config_dict.get('active_learning', {}))
+        if 'active_learning' in root:
+            active_learning_config = ActiveLearningConfig.from_dict(section('active_learning'))
 
         collective_config = None
-        if 'collective' in config_dict:
-            collective_config = CollectiveConfig.from_dict(config_dict.get('collective', {}))
+        if 'collective' in root:
+            collective_config = CollectiveConfig.from_dict(section('collective'))
         canonical_etl_config = None
-        etl_section = config_dict.get('etl', {})
+        etl_section = section('etl')
         if 'canonical' in etl_section:
-            canonical_etl_config = CanonicalETLConfig.from_dict(etl_section['canonical'])
-        
+            canonical_etl_config = CanonicalETLConfig.from_dict(section('canonical', etl_section, "etl."))
+
+        entity_type = root.get('entity_type', 'entity')
+        collection_name = root.get('collection_name', 'entities')
+        edge_collection = root.get('edge_collection', 'similarTo')
+        cluster_collection = root.get('cluster_collection', 'entity_clusters')
+        _warn_unread_keys([root, *sections])
+
         return cls(
-            entity_type=config_dict.get('entity_type', 'entity'),
-            collection_name=config_dict.get('collection_name', 'entities'),
-            edge_collection=config_dict.get('edge_collection', 'similarTo'),
-            cluster_collection=config_dict.get('cluster_collection', 'entity_clusters'),
+            entity_type=entity_type,
+            collection_name=collection_name,
+            edge_collection=edge_collection,
+            cluster_collection=cluster_collection,
             blocking=blocking_config,
             similarity=similarity_config,
             clustering=clustering_config,
@@ -1460,6 +1556,10 @@ class ERPipelineConfig:
         errors = []
         
         # Validate blocking
+        try:
+            validate_field_filters(self.blocking.filters)
+        except ValueError as exc:
+            errors.append(f"blocking.filters: {exc}")
         if self.blocking.max_block_size < self.blocking.min_block_size:
             errors.append(
                 f"blocking.max_block_size ({self.blocking.max_block_size}) must be >= "
