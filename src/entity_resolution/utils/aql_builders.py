@@ -13,6 +13,20 @@ from typing import Any, Dict, List, Optional, Tuple
 from .validation import validate_field_name
 
 
+def declared_bind_vars(query: str, bind_vars: Dict[str, Any]) -> Dict[str, Any]:
+    """Only the bind parameters ``query`` declares.
+
+    ArangoDB rejects a parameter the query does not use (ERR 1552), so a shared
+    bind-var dict cannot be passed to every query that draws on it. A key
+    ``x`` is declared by ``@x``; a collection key ``@c`` by ``@@c``.
+    """
+    return {
+        name: value
+        for name, value in bind_vars.items()
+        if re.search(rf"@{re.escape(name)}(?![A-Za-z0-9_])", query)
+    }
+
+
 def _normalize_bind_var_fragment(value: str) -> str:
     """
     Normalize an arbitrary string into a safe bind-var name fragment.

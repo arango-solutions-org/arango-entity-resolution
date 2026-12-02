@@ -1043,6 +1043,9 @@ class AddressERService:
             db=self.db,
             edge_collection=self.edge_collection,
             cluster_collection=f'{self.collection}_clusters',
+            # Stored cluster members are "<collection>/<key>"; without this
+            # they were "vertices/<key>", which golden records then inherited.
+            vertex_collection=self.collection,
             min_cluster_size=min_cluster_size,
             algorithm='python_dfs'  # Use Python DFS for reliability
         )

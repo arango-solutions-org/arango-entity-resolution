@@ -24,6 +24,7 @@ import time
 from datetime import datetime
 import logging
 
+from ..utils.aql_builders import declared_bind_vars
 from ..utils.validation import validate_collection_name, validate_view_name, validate_field_name
 
 
@@ -258,8 +259,11 @@ class CrossCollectionMatchingService:
         
         # Count total source records (for progress tracking)
         total_query = self._build_count_query()
+        # Each query gets only the parameters it declares: the shared dict
+        # also carries target-side ones, and ArangoDB rejects an undeclared
+        # parameter (ERR 1552), which failed every call through 3.10.2.
         cursor = self.db.aql.execute(
-            total_query, bind_vars=self._collection_bind_vars()
+            total_query, bind_vars=declared_bind_vars(total_query, self._collection_bind_vars())
         )
         result = list(cursor)
         total_records = result[0] if result else 0
@@ -289,7 +293,7 @@ class CrossCollectionMatchingService:
                 bind_vars = self._build_bind_vars(threshold, batch_size, current_offset)
                 cursor = self.db.aql.execute(
                     batch_query,
-                    bind_vars=bind_vars,
+                    bind_vars=declared_bind_vars(batch_query, bind_vars),
                     max_runtime=max(1.0, float(max_runtime_seconds)),
                 )
                 batch_results = list(cursor)
@@ -384,7 +388,7 @@ class CrossCollectionMatchingService:
         
         cursor = self.db.aql.execute(
             query,
-            bind_vars=bind_vars,
+            bind_vars=declared_bind_vars(query, bind_vars),
         )
         removed = list(cursor)
         

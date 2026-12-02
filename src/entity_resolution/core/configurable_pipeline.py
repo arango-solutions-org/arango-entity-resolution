@@ -1181,9 +1181,16 @@ class ConfigurableERPipeline:
         if not matches:
             return 0
         
+        # vertex_collection makes _from/_to "<collection>/<key>". Without it
+        # every edge pointed at a "vertices" collection, so its deterministic
+        # key differed from the one a Workbench verdict targets: "no_match"
+        # suppressed a second edge and the pipeline's own edge kept the pair
+        # merged. scripts/migrations/002_repoint_vertices_edges.py repairs
+        # data written before this was set.
         edge_service = SimilarityEdgeService(
             db=self.db,
             edge_collection=self.config.edge_collection,
+            vertex_collection=self.config.collection_name,
             batch_size=1000
         )
         
@@ -1197,12 +1204,45 @@ class ConfigurableERPipeline:
         
         return edges_created
     
+    def _warn_on_legacy_vertex_ids(self) -> None:
+        """Say so when the edge collection still holds edges from 3.10.2 or earlier.
+
+        Edges written before the pipeline set ``vertex_collection`` point at
+        ``vertices/<key>``. They keep clustering pairs a steward has rejected,
+        and re-running the pipeline adds correctly named edges beside them
+        rather than replacing them, so only the repair script removes them.
+        """
+        if self.config.collection_name == "vertices":
+            return
+        try:
+            if not self.db.has_collection(self.config.edge_collection):
+                return
+            legacy = list(self.db.aql.execute(
+                "FOR e IN @@edges FILTER STARTS_WITH(e._from, 'vertices/') "
+                "OR STARTS_WITH(e._to, 'vertices/') LIMIT 1 RETURN 1",
+                bind_vars={"@edges": self.config.edge_collection},
+            ))
+        except Exception as exc:  # diagnostics must never stop a run
+            self.logger.debug("Legacy edge check skipped: %s", exc)
+            return
+        if legacy:
+            self.logger.warning(
+                "Edge collection %s contains edges pointing at 'vertices/<key>', "
+                "written by 3.10.2 or earlier. They ignore steward verdicts. Repair with "
+                "scripts/migrations/002_repoint_vertices_edges.py --edge-collection %s "
+                "--vertex-collection %s.",
+                self.config.edge_collection, self.config.edge_collection,
+                self.config.collection_name,
+            )
+
     def run_clustering(self) -> list:
         """Run clustering phase based on configuration."""
+        self._warn_on_legacy_vertex_ids()
         clustering_service = WCCClusteringService(
             db=self.db,
             edge_collection=self.config.edge_collection,
             cluster_collection=self.config.cluster_collection,
+            vertex_collection=self.config.collection_name,
             min_cluster_size=self.config.clustering.min_cluster_size,
             backend=self.config.clustering.backend,
             auto_select_threshold_edges=self.config.clustering.auto_select_threshold_edges,
