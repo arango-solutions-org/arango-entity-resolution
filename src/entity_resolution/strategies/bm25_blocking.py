@@ -247,6 +247,8 @@ class BM25BlockingStrategy(BlockingStrategy):
         base_bind = {
             "bm25_threshold": self.bm25_threshold,
             "limit_per_entity": self.limit_per_entity,
+            # d1 and d2 share one set of filter parameters (same names, same values).
+            **self._build_filter_conditions(self.filters)[1],
         }
 
         if not size or size <= 0:
@@ -321,24 +323,13 @@ class BM25BlockingStrategy(BlockingStrategy):
             query_parts.append("    SORT d1._key")
             query_parts.append("    LIMIT @chunk_offset, @chunk_size")
 
-        if self.filters:
-            search_field_filters = self.filters.get(self.search_field, {})
-            if search_field_filters:
-                if search_field_filters.get('not_null'):
-                    query_parts.append(f"    FILTER d1.{self.search_field} != null")
-                if 'min_length' in search_field_filters:
-                    try:
-                        min_len = int(search_field_filters['min_length'])
-                    except (TypeError, ValueError) as exc:
-                        raise ValueError("filter min_length must be an integer") from exc
-                    if min_len < 0:
-                        raise ValueError("filter min_length must be non-negative")
-                    query_parts.append(f"    FILTER LENGTH(d1.{self.search_field}) > {min_len}")
-
-            if self.blocking_field and self.blocking_field in self.filters:
-                blocking_filters = self.filters[self.blocking_field]
-                if blocking_filters.get('not_null'):
-                    query_parts.append(f"    FILTER d1.{self.blocking_field} != null")
+        # Filters restrict both sides of every pair: d1 here, d2 inside the
+        # candidate subquery. They used to honour only not_null/min_length on
+        # two fields, apply to d1 alone, and read min_length as "longer than".
+        filter_conditions, _ = self._build_filter_conditions(
+            self.filters, field_ref_fn=lambda name: f"d1.{name}")
+        for condition in filter_conditions:
+            query_parts.append(f"    FILTER {condition}")
 
         # Per-entity subquery: candidates for this specific d1. The
         # `LIMIT @limit_per_entity` lives inside this subquery, so it
@@ -384,6 +375,8 @@ class BM25BlockingStrategy(BlockingStrategy):
             # exactly that direction away. Symmetric duplicates are collapsed
             # afterwards by _normalize_pairs, which costs nothing and loses
             # nothing.
+            *[f"            FILTER {c}" for c in self._build_filter_conditions(
+                self.filters, field_ref_fn=lambda name: f"d2.{name}")[0]],
             f"            FILTER d1._key != d2._key",
             f"            SORT bm25_score DESC",
             f"            LIMIT @limit_per_entity",

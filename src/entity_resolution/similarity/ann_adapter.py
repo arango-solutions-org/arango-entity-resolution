@@ -18,6 +18,7 @@ import re
 from typing import List, Dict, Any, Optional, Tuple
 from arango.database import StandardDatabase
 
+from ..utils.aql_builders import build_aql_filter_conditions
 from ..utils.validation import validate_collection_name, validate_field_name
 
 
@@ -282,14 +283,11 @@ class ANNAdapter:
             conditions.append(f"{var}.{validate_field_name(blocking_field)} == @blocking_value")
             bind_vars["blocking_value"] = blocking_value
         if filters:
-            for field, condition in filters.items():
-                safe = validate_field_name(field)
-                if "equals" in condition:
-                    conditions.append(f"{var}.{safe} == @filter_{safe}")
-                    bind_vars[f"filter_{safe}"] = condition["equals"]
-                elif "in" in condition:
-                    conditions.append(f"{var}.{safe} IN @filter_{safe}")
-                    bind_vars[f"filter_{safe}"] = condition["in"]
+            # The shared builder: every operator, all bound. This used to honour
+            # only `equals` and `in` and skip anything else without a word.
+            filter_conditions, filter_binds = build_aql_filter_conditions(filters, var_name=var)
+            conditions.extend(filter_conditions)
+            bind_vars.update(filter_binds)
         return conditions
 
     def find_similar_vectors(
@@ -367,9 +365,15 @@ class ANNAdapter:
         if blocking_field:
             safe = validate_field_name(blocking_field)
             inner.append(f"doc2.{safe} == doc1.{safe}")
+        # Filters restrict both sides of a pair. They were applied to doc1
+        # only, so a neighbour outside the filter (another scope sharing the
+        # collection) could become a candidate. The ANN index needs SORT/LIMIT
+        # directly on the score, so doc2's filter runs after it, over-fetching
+        # like blocking_field does.
+        inner.extend(self._post_filter_conditions("doc2", None, None, filters, bind_vars))
         inner_clause = " AND ".join(inner)
 
-        bind_vars["over_k"] = limit_per_entity * (4 if blocking_field else 1) + 1
+        bind_vars["over_k"] = limit_per_entity * (4 if (blocking_field or filters) else 1) + 1
 
         query = f"""
             FOR doc1 IN @@col

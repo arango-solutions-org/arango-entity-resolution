@@ -55,7 +55,7 @@ class TestBlockingStrategy:
         conditions, bind_vars = strategy._build_filter_conditions(filters)
 
         assert "d.field1 != null" in conditions
-        assert "LENGTH(d.field2) >= 5" in conditions
+        assert "LENGTH(d.field2) >= @filter_field2_min_length" in conditions
         assert any("d.field3 != @" in c for c in conditions)
         assert any("d.field4 == @" in c for c in conditions)
         # String values must be in bind_vars, not interpolated into query strings
@@ -169,7 +169,7 @@ class TestCollectBlockingStrategy:
         assert bind_vars["min_block_size"] == 2
         assert bind_vars["max_block_size"] == 100
         assert "d.phone != null" in query
-        assert "LENGTH(d.phone) >= 10" in query
+        assert "LENGTH(d.phone) >= @filter_phone_min_length" in query
         assert "d.state != null" in query
     
     def test_build_collect_query_with_computed_fields(self, db):
@@ -391,7 +391,8 @@ class TestBM25BlockingStrategy:
         assert "FILTER d1._key < d2._key" not in query
         assert "LIMIT @limit_per_entity" in query
         assert "d1.name != null" in query
-        assert "LENGTH(d1.name) > 3" in query
+        # "At least", like every other strategy (this used to be "longer than").
+        assert "LENGTH(d1.name) >= @filter_name_min_length" in query
     
     def test_calculate_avg_bm25_score(self, db):
         """Test BM25 score statistics calculation."""

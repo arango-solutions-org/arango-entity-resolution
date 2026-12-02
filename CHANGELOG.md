@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `blocking.filters` in pipeline config: `{field: {operator: value}}` filters
+  passed to every strategy the pipeline builds, restricting **both** records of
+  every candidate pair. This lets one collection hold several scopes (for
+  example, many ontologies) and be resolved one scope at a time.
+- A `UserWarning` for config keys that nothing reads, naming the closest key a
+  section did read. Every section dropped unknown keys silently, so a misspelt
+  key ran its default. It already flags `similarity.m_priors` and `u_priors`,
+  which the field profiler emits and nothing consumes.
+
+### Fixed
+
+- Vector and BM25 blocking applied filters to the source record only, so a
+  candidate outside the filter could pair with one inside it. Both now filter
+  both sides. Vector honoured only `equals` and `in`, and BM25 only `not_null`
+  and `min_length` on two fields; both silently skipped every other operator.
+
+### Changed
+
+- One filter builder (`utils.aql_builders.build_aql_filter_conditions`) serves
+  every strategy and the ANN adapter. Every value is now a bind parameter,
+  lengths included. An unknown operator, a non-mapping spec or a non-integer
+  length raises `ValueError` when the strategy is built; these used to be
+  skipped or fail later. Filters gain an `in` operator.
+- BM25's `min_length` now means "at least", as in every other strategy. It
+  meant "longer than".
+
 ## [3.11.0] - 2026-12-01
 
 A minor release: two shipped defects fixed (one with a data repair), the

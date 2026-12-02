@@ -196,27 +196,27 @@ def test_hybrid_blocking_rejects_malicious_analyzer():
 
 
 def test_bm25_blocking_rejects_malicious_min_length():
-    strategy = BM25BlockingStrategy(
-        db=_FakeDB(),
-        collection="companies",
-        search_view="company_search",
-        search_field="name",
-        filters={"name": {"min_length": "5) OR true //"}},
-    )
+    # Rejected when the strategy is built, before any query text exists.
     with pytest.raises(ValueError, match="min_length"):
-        strategy._build_bm25_query()
+        BM25BlockingStrategy(
+            db=_FakeDB(),
+            collection="companies",
+            search_view="company_search",
+            search_field="name",
+            filters={"name": {"min_length": "5) OR true //"}},
+        )
 
 
 def test_hybrid_blocking_rejects_malicious_min_length():
-    strategy = HybridBlockingStrategy(
-        db=_FakeDB(),
-        collection="companies",
-        search_view="company_search",
-        search_fields={"name": 1.0},
-        filters={"name": {"min_length": "5) OR true //"}},
-    )
+    # Rejected when the strategy is built, before any query text exists.
     with pytest.raises(ValueError, match="min_length"):
-        strategy._build_hybrid_query()
+        HybridBlockingStrategy(
+            db=_FakeDB(),
+            collection="companies",
+            search_view="company_search",
+            search_fields={"name": 1.0},
+            filters={"name": {"min_length": "5) OR true //"}},
+        )
 
 
 def test_evaluation_service_rejects_malicious_score_field():
