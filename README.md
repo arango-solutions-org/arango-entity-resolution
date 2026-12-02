@@ -161,6 +161,8 @@ entity_resolution:
 
 Each entry of `blocking.strategies` overrides the section's own settings and adds to its `filters`. Each graph relation scores as `graph_<name>`: the Jaccard of the two records' neighbours over that relation. `graph_context` combines the relations by weight. Any of them can be weighted in `field_weights` like an attribute. When neither record has a neighbour over a relation, its score is unknown, not 0: it leaves the weighting, and takes the null level under Fellegi-Sunter. `GoldenRecordPersistenceService(scope=...)` builds and retires golden records inside one scope.
 
+Weight graph evidence lightly when another field already decides most pairs. On the OAEI Anatomy ontology-matching benchmark, with the label as that field, graph evidence lowered the best F1 as a weighted field. Under `scoring_method: fellegi_sunter` it added a little. See [BENCHMARKS.md](docs/BENCHMARKS.md#graph-evidence-on-ontology-matching-measured). Set `features: []` to use the relations alone, without the three union features.
+
 ### Clustering Backends
 
 The default `backend: auto` selects the best available backend based on edge count, optional dependencies, and whether the ArangoDB Graph Analytics Engine is reachable:
