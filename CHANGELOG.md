@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.2] - 2026-12-02
+
+A patch release for 3.12.0's graph relations, from the first measurement of
+them. Under Fellegi-Sunter the combined `graph_context` score was counted
+beside the relation scores it is built from, and `features: []` could not
+switch off the union features.
+
+**Upgrading:** if you trained a Fellegi-Sunter model with
+`similarity.graph_context.relations` on 3.12.0 or 3.12.1, re-run
+`arango-er estimate`. The model's field set, and so its configuration hash,
+changes. The old model is not loaded, and the run says so.
+
 ### Added
 
 - `docs/BENCHMARKS.md` § Graph evidence on ontology matching: OAEI Anatomy
