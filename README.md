@@ -2,7 +2,7 @@
 
 An entity resolution library for ArangoDB that identifies and links records referring to the same real-world entity across multiple data sources, using record blocking, field-level and probabilistic scoring, graph clustering, and optional LLM verification. Matching quality and speed are measured on public benchmarks up to 66,879 records; see [Benchmark Results](#benchmark-results) and the [scale limits](docs/BENCHMARKS.md#scale-limits).
 
-**Version 3.11.0** | [Changelog](CHANGELOG.md) | [PyPI](https://pypi.org/project/arango-entity-resolution/)
+**Version 3.12.0** | [Changelog](CHANGELOG.md) | [PyPI](https://pypi.org/project/arango-entity-resolution/)
 
 ## Installation
 
