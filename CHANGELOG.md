@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.1] - 2026-12-02
+
+A patch release: configs the field profiler generates no longer raise the
+unknown-key warning 3.12.0 introduced, and a guide example that raised
+`TypeError` is corrected.
+
 ### Fixed
 
 - The similarity section the field profiler emits (`arango-er profile
@@ -16,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   emitted; every remaining key is one the pipeline reads. The per-type seed
   priors stay in the profile itself (`fields.<name>.config.m_prior`/`u_prior`).
   EM estimates m/u from data and takes one starting value for all fields.
+- `docs/guides/ADVANCED_MODULES_GUIDE.md` called `BM25BlockingStrategy` with
+  `view_name`, a parameter it does not take; it is `search_view`.
 
 ## [3.12.0] - 2026-12-02
 
