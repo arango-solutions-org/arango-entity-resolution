@@ -109,6 +109,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `CrossCollectionMatchingService` warns when one collection is both source
+  and target: it then matches records against themselves and writes each
+  pair twice. Deduplicating one collection is the pipeline's job, with
+  `scope` for one slice of it (issue #7 asked whether it works).
 - One filter builder (`utils.aql_builders.build_aql_filter_conditions`) serves
   every strategy and the ANN adapter. Every value is now a bind parameter,
   lengths included. An unknown operator, a non-mapping spec or a non-integer

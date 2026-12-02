@@ -21,6 +21,7 @@ from typing import List, Dict, Any, Optional, Callable
 from arango.database import StandardDatabase
 from arango.collection import EdgeCollection
 import time
+import warnings
 from datetime import datetime
 import logging
 
@@ -110,6 +111,19 @@ class CrossCollectionMatchingService:
         self.db = db
         self.source_collection_name = validate_collection_name(source_collection)
         self.target_collection_name = validate_collection_name(target_collection)
+        if self.source_collection_name == self.target_collection_name:
+            # Asked by arango-ontoextract (issue #7). The service is built for
+            # two collections: within one it matches records to themselves,
+            # writes A->B and B->A as two edges, and pages with an offset over
+            # a set its own writes change.
+            warnings.warn(
+                f"CrossCollectionMatchingService with {self.source_collection_name!r} as both "
+                "source and target matches records against themselves and writes each pair "
+                "twice. To deduplicate one collection, run ConfigurableERPipeline, with "
+                "`scope` to resolve one slice of it.",
+                UserWarning,
+                stacklevel=2,
+            )
         self.edge_collection_name = validate_collection_name(edge_collection)
         self.search_view = validate_view_name(search_view) if search_view is not None else None
         
