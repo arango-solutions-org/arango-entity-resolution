@@ -788,6 +788,8 @@ class ConfigurableERPipeline:
             max_hops=gc.max_hops,
             features=gc.features,
             count_saturation=gc.count_saturation,
+            relations=gc.relations,
+            neighbor_identity=gc.neighbor_identity,
         )
 
     def _graph_feature_names(self) -> list:
@@ -795,13 +797,16 @@ class ConfigurableERPipeline:
         gc = getattr(self.config.similarity, "graph_context", None)
         if gc is None or not gc.enabled:
             return []
-        from ..similarity.graph_context import FEATURE_PREFIX
-
-        return [FEATURE_PREFIX + f for f in gc.features]
+        return gc.feature_field_names()
 
     def _effective_scoring_field_names(self) -> list:
-        """Attribute fields + graph feature fields — the FS/EM comparison vector."""
-        return list(self._effective_field_weights().keys()) + self._graph_feature_names()
+        """Attribute fields + graph feature fields — the FS/EM comparison vector.
+
+        A graph feature may also be weighted in ``field_weights``; it is one
+        field of the vector either way.
+        """
+        names = list(self._effective_field_weights().keys())
+        return names + [f for f in self._graph_feature_names() if f not in names]
 
     def build_model_parameter_estimator(self, similarity_service=None):
         """Construct the estimator from the same comparison config used at runtime."""

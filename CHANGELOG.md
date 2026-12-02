@@ -49,12 +49,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pipeline and the orchestrator now construct strategies through one builder,
   `entity_resolution.strategies.factory.build_blocking_strategy`.
 
+- Graph relations in `similarity.graph_context.relations` (issue #7,
+  items 2-4): each names one edge collection with a `direction` (`outbound`,
+  `inbound`, `any`), a `weight`, and optional `edge_filters` and
+  `vertex_filters` (the `blocking.filters` operators), and is scored on its
+  own as `graph_<name>`, the Jaccard of the two records' neighbours over it;
+  `graph_context` combines the relations by weight. `neighbor_identity`
+  (globally, or per relation) compares neighbours by an attribute such as
+  `uri` instead of `_id`, so two imports of an ontology, whose parents are
+  different documents with the same `uri`, share those parents. Neighbours
+  are read through the edge index and `DOCUMENT`, so no traversal `WITH`
+  clause is needed on a cluster. `edge_collections` remains as the undirected
+  shorthand and its features are unchanged.
+- Graph features can be weighted in `similarity.field_weights` like any
+  attribute (issue #7, item 1); they reached the score only under
+  Fellegi-Sunter. A relation neither record has a neighbour over is unknown
+  (`None`): it leaves the weighting, and takes the null level under
+  Fellegi-Sunter, rather than scoring 0. Naming a graph feature the context
+  does not produce is a validation error.
+
 ### Fixed
 
 - Vector and BM25 blocking applied filters to the source record only, so a
   candidate outside the filter could pair with one inside it. Both now filter
   both sides. Vector honoured only `equals` and `in`, and BM25 only `not_null`
   and `min_length` on two fields; both silently skipped every other operator.
+- A graph-context edge collection that does not exist raised nothing: it was
+  skipped with a debug message, and any failure while fetching neighbours
+  was swallowed, so every pair was scored without its graph evidence and the
+  run reported success. Both now raise.
+- `similarity.graph_context.max_hops` accepted 3 but walked at most two hops.
+  It is now 1 or 2, and 3 is a validation error.
 - `BatchSimilarityService.compute_similarities_detailed()` scored every pair
   with the weighted average even when `scoring_method` was `fellegi_sunter`,
   so the detailed path and the plain path disagreed about the same pair. Both

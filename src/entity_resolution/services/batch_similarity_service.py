@@ -127,9 +127,19 @@ class BatchSimilarityService:
         }
         self.normalization_config = {**default_norm, **(normalization_config or {})}
         
+        # Graph features named in field_weights (graph_<relation>,
+        # graph_context, ...) are pair-level scores from the neighbour cache,
+        # not document attributes; they used to reach the score only under
+        # Fellegi-Sunter. They are weighted alongside the attributes.
+        produced = set(graph_context.feature_field_names()) if graph_context is not None else set()
+        self.graph_fields = [f for f in self.field_weights if f in produced]
+
         # Create WeightedFieldSimilarity instance for similarity computation
         # Note: We normalize weights here, so pass normalize=False to WeightedFieldSimilarity
-        normalized_weights = self._normalize_weights(field_weights)
+        normalized_weights = {
+            f: w for f, w in self._normalize_weights(field_weights).items()
+            if f not in self.graph_fields
+        }
         self.similarity_computer = WeightedFieldSimilarity(
             field_weights=normalized_weights,
             algorithm=similarity_algorithm,
@@ -138,7 +148,7 @@ class BatchSimilarityService:
             normalization_config=self.normalization_config,
             field_transformers=self.field_transformers,
             field_algorithms=field_algorithms,
-        )
+        ) if normalized_weights else None
         self.algorithm_name = similarity_algorithm if isinstance(similarity_algorithm, str) else "custom"
 
         # Scoring method: "weighted_heuristic" (default, weighted 0-1 average) or
@@ -205,11 +215,10 @@ class BatchSimilarityService:
         # Step 2b: batched relationship-feature prefetch (plan 3.1). An override
         # (plan 3.2 collective resolution) lets callers supply a cluster-augmented
         # neighbour cache instead of refetching the base graph.
+        # A failed fetch raises: swallowing it scored every pair without its
+        # graph evidence, and the run reported success.
         if neighbor_cache is None and self.graph_context is not None:
-            try:
-                neighbor_cache = self.graph_context.batch_fetch_neighbor_sets(all_keys)
-            except Exception:
-                neighbor_cache = None
+            neighbor_cache = self.graph_context.batch_fetch_neighbor_sets(all_keys)
         
         # Step 3: Compute similarities in-memory
         matches = []
@@ -301,10 +310,7 @@ class BatchSimilarityService:
         # fetch per record for the whole candidate set, joined per pair below.
         neighbor_cache = None
         if self.graph_context is not None:
-            try:
-                neighbor_cache = self.graph_context.batch_fetch_neighbor_sets(all_keys)
-            except Exception:
-                neighbor_cache = None
+            neighbor_cache = self.graph_context.batch_fetch_neighbor_sets(all_keys)
 
         # Compute detailed similarities
         detailed_matches = []
@@ -383,8 +389,9 @@ class BatchSimilarityService:
             batch = keys[i:i + self.batch_size]
             batch_count += 1
             
-            # Build query to fetch only needed fields
-            fields = list(self.field_weights.keys())
+            # Build query to fetch only needed fields (graph features are not
+            # attributes)
+            fields = [f for f in self.field_weights if f not in self.graph_fields]
             fields_str = ', '.join([f'"{f}": doc.{f} || ""' for f in fields])
             
             query = f"""
@@ -432,7 +439,7 @@ class BatchSimilarityService:
         When a graph-context + neighbour cache are supplied, relationship features
         are merged into the FS comparison vector (plan 3.1).
         """
-        if self.scoring_method == "fellegi_sunter":
+        if self.scoring_method == "fellegi_sunter" or self.graph_fields:
             return self._pair_scores(doc1, doc2, key1, key2, neighbor_cache)[1]
         return self._compute_weighted_similarity(doc1, doc2)
 
@@ -459,11 +466,29 @@ class BatchSimilarityService:
             field_scores.update(self.graph_context.pair_features(key1, key2, neighbor_cache))
         if self.scoring_method == "fellegi_sunter":
             score = self.fs_scorer.score(field_scores, self._exact_shared_values(doc1, doc2))
+        elif self.graph_fields:
+            score = self._weighted_over_observed(field_scores)
         else:
             score = weighted
         if not preserve_missing:
             field_scores = {k: (0.0 if v is None else v) for k, v in field_scores.items()}
         return field_scores, score
+
+    def _weighted_over_observed(self, field_scores: Dict[str, Any]) -> float:
+        """Weighted mean over the fields that were observed, graph ones included.
+
+        The rule attribute fields have always followed: a field with no value
+        (``None``) leaves the weighting rather than scoring 0. For a graph
+        relation, ``None`` means neither record has a neighbour over it.
+        """
+        total = weight = 0.0
+        for field, w in self.field_weights.items():
+            score = field_scores.get(field)
+            if score is None:
+                continue
+            total += w * score
+            weight += w
+        return round(total / weight, 4) if weight else 0.0
 
     def _exact_shared_values(
         self, doc1: Dict[str, Any], doc2: Dict[str, Any]
@@ -530,6 +555,8 @@ class BatchSimilarityService:
         Returns:
             Tuple of (field_scores dict, weighted_score)
         """
+        if self.similarity_computer is None:  # every weight is on graph features
+            return {}, 0.0
         detailed = self.similarity_computer.compute_detailed(doc1, doc2)
         if preserve_missing:
             field_scores = dict(detailed['field_scores'])
