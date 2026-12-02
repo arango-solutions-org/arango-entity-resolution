@@ -17,6 +17,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section did read. Every section dropped unknown keys silently, so a misspelt
   key ran its default. It already flags `similarity.m_priors` and `u_priors`,
   which the field profiler emits and nothing consumes.
+- `scope: {field: value}` in pipeline config resolves one slice of a shared
+  collection, as arango-ontoextract does with one ontology among many
+  (issue #7, item 6). Blocking reads only records in the scope, on both sides
+  of every pair; every edge the run writes carries the scope; clustering
+  follows only edges whose two records are in it, under every backend
+  including GAE; and storing replaces only that scope's clusters instead of
+  truncating the collection. Scoped clusters have stable keys (the scope's
+  values plus a hash of the members, `onto_a_3f9c...`) and carry `scope`.
+  Membership is decided by the records, not by the stamp on the edge, so
+  Workbench verdict edges and edges written before the scope was set still
+  count. `WCCClusteringService(scope=...)` and
+  `GoldenRecordPersistenceService(scope=...)` take the same mapping; the
+  golden service then builds from and retires only that scope's records.
+- `edges.metadata` (a fixed mapping such as `{run_id: r42}`) and
+  `edges.include_field_scores` in pipeline config: the pipeline wrote
+  `similarity` alone, so per-field scores and caller fields were lost
+  (issue #7, item 8). Names a run or verdict owns (`similarity`,
+  `suppressed`, `_from`, ...) are rejected.
 
 ### Fixed
 
@@ -24,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   candidate outside the filter could pair with one inside it. Both now filter
   both sides. Vector honoured only `equals` and `in`, and BM25 only `not_null`
   and `min_length` on two fields; both silently skipped every other operator.
+- `BatchSimilarityService.compute_similarities_detailed()` scored every pair
+  with the weighted average even when `scoring_method` was `fellegi_sunter`,
+  so the detailed path and the plain path disagreed about the same pair. Both
+  now score through one function; results also report `scoring_method`.
 
 ### Changed
 
@@ -34,6 +56,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skipped or fail later. Filters gain an `in` operator.
 - BM25's `min_length` now means "at least", as in every other strategy. It
   meant "longer than".
+- A pipeline re-run now refreshes the score and metadata of an edge it finds
+  again; the first write used to win, so an edge kept its first run's score
+  forever. A steward's `suppressed`/`confirmed` verdict is kept, since a run
+  never writes those attributes. `SimilarityEdgeService.create_edges()` and
+  `create_edges_detailed()` take `update_existing=` (default `False`).
+- `FeedbackApplicationService` keys clusters with the same function as a scoped
+  pipeline run (`utils.scope.cluster_key_for`); unscoped keys are unchanged. A
+  re-cluster inside one scope keeps the scope, so the next scoped run replaces
+  its documents instead of leaving them beside its own.
 
 ## [3.11.0] - 2026-12-01
 

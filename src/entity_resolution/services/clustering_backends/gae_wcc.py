@@ -27,8 +27,9 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional
 
+from ...utils.scope import active_edges_query
 from ...utils.validation import validate_collection_name
 
 if TYPE_CHECKING:
@@ -55,10 +56,13 @@ class GAEWCCBackend:
         edge_collection_name: str,
         vertex_collection: Optional[str] = None,
         gae_config: Optional["GAEClusteringConfig"] = None,
+        scope: Optional[Mapping[str, Any]] = None,
     ):
         self.db = db
         self.edge_collection_name = edge_collection_name
         self.vertex_collection = vertex_collection
+        #: Only edges whose two records are in scope reach the engine.
+        self.scope = dict(scope) if scope else None
 
         if gae_config is None:
             from ...config.er_config import GAEClusteringConfig
@@ -208,7 +212,9 @@ class GAEWCCBackend:
         Only ``_from``/``_to`` are copied: that is all WCC reads, and it keeps
         the projection small.
         """
-        suppressed = self._count_suppressed_edges()
+        # A scope cannot be pushed into the load either, and a projection is
+        # the only way to keep other scopes' edges out of the engine.
+        suppressed = None if self.scope else self._count_suppressed_edges()
         if suppressed == 0:
             logger.info(
                 "No suppressed edges in %s — loading it directly.",
@@ -220,9 +226,9 @@ class GAEWCCBackend:
             f"{self.edge_collection_name}{_ACTIVE_EDGE_SUFFIX}"
         )
         logger.info(
-            "%d suppressed edge(s) in %s — materialising active-only projection %s "
-            "so analyst verdicts are honoured.",
-            suppressed, self.edge_collection_name, target,
+            "Materialising projection %s of the edges in %s that clustering may follow "
+            "(suppressed: %s, scope: %s).",
+            target, self.edge_collection_name, suppressed, self.scope,
         )
 
         # Recreate rather than reuse: a stale projection from an earlier run
@@ -232,17 +238,12 @@ class GAEWCCBackend:
         self.db.create_collection(target, edge=True)
         self._temp_edge_collection = target
 
-        self.db.aql.execute(
-            """
-            FOR e IN @@source
-                FILTER e.suppressed != true
-                INSERT { _from: e._from, _to: e._to } INTO @@target
-            """,
-            bind_vars={
-                "@source": self.edge_collection_name,
-                "@target": target,
-            },
+        bind_vars: Dict[str, Any] = {"@target": target}
+        query = active_edges_query(
+            self.edge_collection_name, self.vertex_collection, self.scope, bind_vars,
+            tail="INSERT { _from: e._from, _to: e._to } INTO @@target",
         )
+        self.db.aql.execute(query, bind_vars=bind_vars)
         return target
 
     def _drop_temp_edge_collection(self) -> None:

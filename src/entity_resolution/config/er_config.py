@@ -11,6 +11,8 @@ import yaml
 import json
 
 from ..utils.aql_builders import validate_field_filters
+from ..utils.scope import validate_scope
+from .edges_config import EdgesConfig
 from ..utils.constants import DEFAULT_SIMILARITY_THRESHOLD, DEFAULT_BATCH_SIZE
 
 
@@ -1391,6 +1393,8 @@ class ERPipelineConfig:
         active_learning: Optional[ActiveLearningConfig] = None,
         canonical_etl: Optional[CanonicalETLConfig] = None,
         collective: Optional[CollectiveConfig] = None,
+        edges: Optional[EdgesConfig] = None,
+        scope: Optional[Dict[str, Any]] = None,
     ):
         """
         Initialize ER pipeline configuration.
@@ -1406,6 +1410,11 @@ class ERPipelineConfig:
             embedding: Embedding configuration (optional)
             active_learning: Active learning configuration (optional)
             canonical_etl: Canonical ETL configuration (optional)
+            edges: What each similarity edge carries besides its score (optional)
+            scope: ``{field: value}`` naming one slice of a shared collection.
+                Blocking reads only records in it (both sides of every pair),
+                every edge the run writes carries it, and clustering reads only
+                edges whose two records are in it and replaces only its clusters.
         """
         self.entity_type = entity_type
         self.collection_name = collection_name
@@ -1419,6 +1428,32 @@ class ERPipelineConfig:
         self.active_learning = active_learning or ActiveLearningConfig()
         self.canonical_etl = canonical_etl
         self.collective = collective or CollectiveConfig()
+        self.edges = edges or EdgesConfig()
+        # Kept raw: a malformed scope is reported by validate() rather than
+        # failing construction, like every other section.
+        self.scope = dict(scope) if isinstance(scope, dict) else scope
+
+    def effective_scope(self) -> Optional[Dict[str, Any]]:
+        """The validated scope, or ``None`` for a whole-collection run."""
+        return validate_scope(self.scope)
+
+    def effective_blocking_filters(self) -> Optional[Dict[str, Any]]:
+        """``blocking.filters`` with the scope added as equality filters.
+
+        A scope that only clustering knew about would still let blocking pair a
+        record in scope with one outside it, and write an edge stamped with a
+        scope one of its records is not in.
+        """
+        filters = {field: dict(spec) for field, spec in (self.blocking.filters or {}).items()}
+        for field, value in (self.effective_scope() or {}).items():
+            spec = filters.setdefault(field, {})
+            if "equals" in spec and spec["equals"] != value:
+                raise ValueError(
+                    f"blocking.filters[{field!r}].equals is {spec['equals']!r} but scope "
+                    f"sets {field} to {value!r}"
+                )
+            spec["equals"] = value
+        return filters or None
     
     @classmethod
     def from_yaml(cls, config_path: Union[str, Path]) -> 'ERPipelineConfig':
@@ -1511,6 +1546,7 @@ class ERPipelineConfig:
         collective_config = None
         if 'collective' in root:
             collective_config = CollectiveConfig.from_dict(section('collective'))
+        edges_config = EdgesConfig.from_dict(section('edges'))
         canonical_etl_config = None
         etl_section = section('etl')
         if 'canonical' in etl_section:
@@ -1520,6 +1556,8 @@ class ERPipelineConfig:
         collection_name = root.get('collection_name', 'entities')
         edge_collection = root.get('edge_collection', 'similarTo')
         cluster_collection = root.get('cluster_collection', 'entity_clusters')
+        # Its keys are record fields, not settings, so they are not checked.
+        scope = root.get('scope')
         _warn_unread_keys([root, *sections])
 
         return cls(
@@ -1534,6 +1572,8 @@ class ERPipelineConfig:
             active_learning=active_learning_config,
             collective=collective_config,
             canonical_etl=canonical_etl_config,
+            edges=edges_config,
+            scope=scope,
         )
 
     def _get_blocking_field_names(self) -> List[str]:
@@ -1560,6 +1600,23 @@ class ERPipelineConfig:
             validate_field_filters(self.blocking.filters)
         except ValueError as exc:
             errors.append(f"blocking.filters: {exc}")
+        try:
+            self.effective_scope()
+        except ValueError as exc:
+            errors.append(f"scope: {exc}")
+        else:
+            try:
+                self.effective_blocking_filters()
+            except ValueError as exc:
+                errors.append(f"scope: {exc}")
+        errors.extend(self.edges.validate())
+        if isinstance(self.scope, dict):
+            for field, value in self.scope.items():
+                if field in self.edges.metadata and self.edges.metadata[field] != value:
+                    errors.append(
+                        f"edges.metadata[{field!r}] is {self.edges.metadata[field]!r} but "
+                        f"scope sets it to {value!r}"
+                    )
         if self.blocking.max_block_size < self.blocking.min_block_size:
             errors.append(
                 f"blocking.max_block_size ({self.blocking.max_block_size}) must be >= "
@@ -1673,6 +1730,10 @@ class ERPipelineConfig:
             result['entity_resolution']['collective'] = self.collective.to_dict()
         if self.canonical_etl:
             result['entity_resolution'].setdefault('etl', {})['canonical'] = self.canonical_etl.to_dict()
+        if self.edges.to_dict():
+            result['entity_resolution']['edges'] = self.edges.to_dict()
+        if self.scope:
+            result['entity_resolution']['scope'] = dict(self.scope)
         
         return result
     

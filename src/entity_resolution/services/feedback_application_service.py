@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..utils.graph_utils import extract_key_from_vertex_id, format_vertex_id
+from ..utils.scope import cluster_key_for
 
 logger = logging.getLogger(__name__)
 
@@ -175,10 +176,13 @@ class FeedbackApplicationService:
         return [(row["from"], row["to"]) for row in cursor]
 
     @staticmethod
-    def _cluster_key(member_keys: List[str]) -> str:
-        """Stable, content-addressed cluster key (order-independent)."""
-        joined = "|".join(sorted(member_keys))
-        return "c_" + hashlib.md5(joined.encode("utf-8")).hexdigest()[:24]
+    def _cluster_key(member_keys: List[str], scope: Optional[Dict[str, Any]] = None) -> str:
+        """Stable, content-addressed cluster key (order-independent).
+
+        The same function a scoped pipeline run keys its clusters with, so a
+        re-cluster replaces the run's document rather than adding a second.
+        """
+        return cluster_key_for(member_keys, scope)
 
     @staticmethod
     def _union_find(edges: List[Tuple[str, str]]) -> Dict[str, str]:
@@ -260,14 +264,22 @@ class FeedbackApplicationService:
         ))
         old_keys = {d["_key"] for d in old_docs}
 
+        # A verdict re-clusters inside one scope: the clusters it replaces keep
+        # theirs, so the next scoped run replaces these rather than leaving them
+        # beside its own. Without a single scope among them, none is claimed.
+        old_scopes = {
+            tuple(sorted(d["scope"].items())) for d in old_docs if isinstance(d.get("scope"), dict)
+        }
+        scope = dict(next(iter(old_scopes))) if len(old_scopes) == 1 else None
+
         # Singletons (entities whose every edge was suppressed) are not stored
         # as clusters — they drop out, matching the pipeline's min_cluster_size.
         new_docs = []
         for comp in new_components:
             if len(comp) < 2:
                 continue
-            ck = self._cluster_key(comp)
-            new_docs.append({
+            ck = self._cluster_key(comp, scope)
+            doc = {
                 "_key": ck,
                 "cluster_id": ck,
                 "size": len(comp),
@@ -275,7 +287,10 @@ class FeedbackApplicationService:
                 "member_keys": comp,
                 "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "method": "feedback_recluster",
-            })
+            }
+            if scope:
+                doc["scope"] = scope
+            new_docs.append(doc)
         new_keys = {d["_key"] for d in new_docs}
 
         coll = self.db.collection(self.cluster_collection)

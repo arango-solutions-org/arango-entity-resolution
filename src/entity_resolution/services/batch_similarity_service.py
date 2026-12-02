@@ -323,22 +323,24 @@ class BatchSimilarityService:
             if not doc1 or not doc2:
                 continue
             
-            # Compute detailed scores
-            field_scores, weighted_score = self._compute_detailed_similarity(
-                doc1, doc2, preserve_missing=preserve_missing
+            # The score is the configured method's: this path used to return
+            # the weighted average even under Fellegi-Sunter, so a caller that
+            # needed field scores got a different score from the same pair.
+            field_scores, score = self._pair_scores(
+                doc1, doc2, doc1_key, doc2_key, neighbor_cache,
+                preserve_missing=preserve_missing,
             )
-            if neighbor_cache is not None:
-                field_scores.update(
-                    self.graph_context.pair_features(doc1_key, doc2_key, neighbor_cache)
-                )
             
-            if weighted_score >= threshold:
+            if score >= threshold:
                 detailed_matches.append({
                     'doc1_key': doc1_key,
                     'doc2_key': doc2_key,
-                    'overall_score': weighted_score,
+                    'overall_score': score,
                     'field_scores': field_scores,
-                    'weighted_score': weighted_score
+                    # Kept under its historical name; it is the configured
+                    # method's score, named by scoring_method.
+                    'weighted_score': score,
+                    'scoring_method': self.scoring_method,
                 })
         
         # Final progress callback
@@ -431,19 +433,37 @@ class BatchSimilarityService:
         are merged into the FS comparison vector (plan 3.1).
         """
         if self.scoring_method == "fellegi_sunter":
-            # preserve_missing=True: unobserved fields must reach the scorer as
-            # None so they take the null level instead of a disagreement penalty.
-            field_scores, _ = self._compute_detailed_similarity(
-                doc1, doc2, preserve_missing=True
-            )
-            if neighbor_cache is not None and self.graph_context is not None and key1 and key2:
-                field_scores.update(
-                    self.graph_context.pair_features(key1, key2, neighbor_cache)
-                )
-            return self.fs_scorer.score(
-                field_scores, self._exact_shared_values(doc1, doc2)
-            )
+            return self._pair_scores(doc1, doc2, key1, key2, neighbor_cache)[1]
         return self._compute_weighted_similarity(doc1, doc2)
+
+    def _pair_scores(
+        self,
+        doc1: Dict[str, Any],
+        doc2: Dict[str, Any],
+        key1: Optional[str],
+        key2: Optional[str],
+        neighbor_cache: Optional[Dict[str, Any]],
+        preserve_missing: bool = True,
+    ) -> Tuple[Dict[str, Any], float]:
+        """Per-field scores and the pair score, under the configured method.
+
+        The one place a pair is scored with its detail, so the detailed and the
+        plain paths cannot disagree about a pair's score.
+        """
+        # Unobserved fields reach the FS scorer as None so they take the null
+        # level instead of a disagreement penalty.
+        field_scores, weighted = self._compute_detailed_similarity(
+            doc1, doc2, preserve_missing=True
+        )
+        if neighbor_cache is not None and self.graph_context is not None and key1 and key2:
+            field_scores.update(self.graph_context.pair_features(key1, key2, neighbor_cache))
+        if self.scoring_method == "fellegi_sunter":
+            score = self.fs_scorer.score(field_scores, self._exact_shared_values(doc1, doc2))
+        else:
+            score = weighted
+        if not preserve_missing:
+            field_scores = {k: (0.0 if v is None else v) for k, v in field_scores.items()}
+        return field_scores, score
 
     def _exact_shared_values(
         self, doc1: Dict[str, Any], doc2: Dict[str, Any]

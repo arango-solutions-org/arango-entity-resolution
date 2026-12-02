@@ -8,9 +8,10 @@ DFS in Python to discover connected components.
 from __future__ import annotations
 
 import logging
-from typing import List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from ...utils.graph_utils import extract_key_from_vertex_id
+from ...utils.scope import active_edges_query
 
 logger = logging.getLogger(__name__)
 
@@ -27,25 +28,25 @@ class PythonDFSBackend:
         db,
         edge_collection_name: str,
         vertex_collection: Optional[str] = None,
+        scope: Optional[Mapping[str, Any]] = None,
     ):
         self.db = db
         self.edge_collection_name = edge_collection_name
         self.vertex_collection = vertex_collection
+        #: Only edges whose two records are in scope are followed.
+        self.scope = dict(scope) if scope else None
 
     def cluster(self) -> List[List[str]]:
-        # Exclude suppressed edges (human/LLM "not a match" verdicts).
-        edges_query = """
-        FOR e IN @@collection
-        FILTER e.suppressed != true
-        RETURN {from: e._from, to: e._to}
-        """
+        # Exclude suppressed edges (human/LLM "not a match" verdicts), and
+        # edges outside the scope.
+        bind_vars: Dict[str, Any] = {}
+        edges_query = active_edges_query(
+            self.edge_collection_name, self.vertex_collection, self.scope, bind_vars,
+            tail="RETURN {from: e._from, to: e._to}",
+        )
 
         logger.info("Fetching all edges from %s in bulk...", self.edge_collection_name)
-        cursor = self.db.aql.execute(
-            edges_query,
-            bind_vars={"@collection": self.edge_collection_name},
-        )
-        edges = list(cursor)
+        edges = list(self.db.aql.execute(edges_query, bind_vars=bind_vars))
 
         if not edges:
             logger.warning("No edges found in collection")

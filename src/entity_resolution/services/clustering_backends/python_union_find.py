@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from ...utils.graph_utils import extract_key_from_vertex_id
+from ...utils.scope import active_edges_query
 
 logger = logging.getLogger(__name__)
 
@@ -27,20 +28,23 @@ class PythonUnionFindBackend:
         db,
         edge_collection_name: str,
         vertex_collection: Optional[str] = None,
+        scope: Optional[Mapping[str, Any]] = None,
     ):
         self.db = db
         self.edge_collection_name = edge_collection_name
         self.vertex_collection = vertex_collection
+        #: Only edges whose two records are in scope are followed.
+        self.scope = dict(scope) if scope else None
 
     def _fetch_edges(self) -> List[list]:
         # Exclude human/LLM-suppressed edges so "not a match" verdicts split
         # clusters; confirmed edges are present in the collection and cluster
-        # normally.
-        cursor = self.db.aql.execute(
-            "FOR e IN @@collection FILTER e.suppressed != true RETURN [e._from, e._to]",
-            bind_vars={"@collection": self.edge_collection_name},
+        # normally. A scope keeps only edges whose two records are in it.
+        bind_vars: Dict[str, Any] = {}
+        query = active_edges_query(
+            self.edge_collection_name, self.vertex_collection, self.scope, bind_vars
         )
-        return list(cursor)
+        return list(self.db.aql.execute(query, bind_vars=bind_vars))
 
     @staticmethod
     def _build_components(edges: List[list]) -> Dict[str, str]:
