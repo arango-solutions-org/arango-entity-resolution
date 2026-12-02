@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from entity_resolution.services.cross_collection_matching_service import CrossCollectionMatchingService
@@ -10,6 +12,12 @@ class _FakeAQL:
 
     def execute(self, query, bind_vars=None, **kwargs):
         q = str(query)
+        # Like ArangoDB (ERR 1552): every bind parameter must be declared. This
+        # fake accepted anything, so the service failed on every real call
+        # while all of these tests passed.
+        for name in bind_vars or {}:
+            if not re.search(rf"@{re.escape(name)}(?![A-Za-z0-9_])", q):
+                raise ValueError(f"[ERR 1552] bind parameter '{name}' was not declared in the query")
         self.calls.append({"query": q, "bind_vars": dict(bind_vars or {}), "kwargs": dict(kwargs)})
 
         if "COLLECT WITH COUNT INTO cnt" in q:

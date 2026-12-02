@@ -55,6 +55,12 @@ class FakeAQL:
         self.executed: List[Dict[str, Any]] = []
 
     def execute(self, query, bind_vars=None, **kwargs):
+        # ArangoDB rejects a bind parameter the query does not declare (ERR
+        # 1552). Accepting it here let CrossCollectionMatchingService fail on
+        # every real call while its tests passed.
+        for name in bind_vars or {}:
+            if not re.search(rf"@{re.escape(name)}(?![A-Za-z0-9_])", str(query)):
+                raise ValueError(f"[ERR 1552] bind parameter {name!r} was not declared in the query")
         self.executed.append({"query": query, "bind_vars": bind_vars or {}})
         return FakeCursor(self.results)
 

@@ -25,6 +25,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Steward verdicts did not bind on edges the pipeline created.**
+  `ConfigurableERPipeline` wrote similarity edges and cluster members as
+  `vertices/<key>` because it never passed `vertex_collection`; the Workbench
+  addresses the same pair as `<collection>/<key>`, which hashes to a different
+  edge key. A "no_match" verdict therefore suppressed a second edge while the
+  pipeline's edge stayed active, and re-clustering merged the pair again. Golden
+  records inherited the wrong ids, so their keys differed from the Workbench's.
+  The pipeline and `AddressERService` now pass the collection, and a run warns
+  while legacy edges remain. Repair existing data with
+  `scripts/migrations/002_repoint_vertices_edges.py` (idempotent, `--dry-run`),
+  which keeps verdict flags and steward `fieldOverrides`, then re-run
+  clustering. Reproduced and verified against ArangoDB 3.12.
+- `CrossCollectionMatchingService.match_entities()` failed on every call against
+  a real database (`ERR 1552: bind parameter '@target_collection' was not
+  declared`): each query now receives only the parameters it declares
+  (`utils.aql_builders.declared_bind_vars`). The test fakes now reject
+  undeclared parameters as ArangoDB does.
 - `FeedbackStore.record_human_correction()` stored `score: 0.0` unless the
   caller passed a score, and neither Workbench verdict route did, so every human
   verdict erased the score its pair was judged at. `ThresholdOptimizer` trained
