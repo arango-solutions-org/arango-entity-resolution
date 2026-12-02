@@ -766,7 +766,7 @@
   },
   "info": {
     "title": "Entity Resolution UI",
-    "version": "3.12.2"
+    "version": "3.12.3"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.3] - 2026-12-02
+
+A packaging and documentation release. It changes no code.
+
+### Changed
+
+- `LICENSE` is now the canonical Apache License 2.0 text. The file shipped
+  until now reworded three clauses and replaced the standard appendix, so
+  GitHub could not identify the licence and showed none. The copyright
+  notice moves to a new `NOTICE` file, which the sdist and wheel include.
+- The PyPI summary describes the project as an open-source accelerator for
+  entity resolution on ArangoDB. It said "production-ready entity resolution
+  system", a claim the README had already dropped as unmeasured.
+- The README opens with the problem the library solves and adds a "Try it in
+  five minutes" section: start ArangoDB with Docker, `pip install`, and
+  resolve six sample records into two entities. It needs nothing from the
+  repository, and an integration test runs it as printed.
+- `SECURITY.md` asked for vulnerabilities to be reported in a public issue,
+  or to a placeholder address. Report them privately to ArangoDB's Chief
+  Security Officer instead; the address is in the file.
+- New `CONTRIBUTING.md`: setup, the checks a pull request must pass,
+  integration tests against a disposable ArangoDB, and the testing rules.
+
 ## [3.12.2] - 2026-12-02
 
 A patch release for 3.12.0's graph relations, from the first measurement of

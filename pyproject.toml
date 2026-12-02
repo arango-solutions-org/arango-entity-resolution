@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "arango-entity-resolution"
 dynamic = ["version"]
-description = "A production-ready entity resolution system for ArangoDB using record blocking, graph algorithms, and AI."
+description = "Open-source accelerator for entity resolution on ArangoDB: blocking, matching, clustering and golden records for knowledge graphs built from many sources."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -101,6 +101,7 @@ include = [
     "/tests",
     "/README.md",
     "/LICENSE",
+    "/NOTICE",
     "/CHANGELOG.md",
     "/SECURITY.md",
     "/pyproject.toml",
