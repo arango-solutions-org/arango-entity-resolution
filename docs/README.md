@@ -128,7 +128,7 @@ Historical documentation is preserved in [`archive/`](archive/):
 
 ## Version Information
 
-- **Current Version:** 3.12.1
+- **Current Version:** 3.12.2
 - **API Version:** v3
 - **Last Updated:** August 6, 2026
 
