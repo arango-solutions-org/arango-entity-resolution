@@ -195,3 +195,18 @@ def test_clear_inferred_edges_returns_removed_count_and_builds_query() -> None:
     assert '"2020-01-01T00:00:00"' not in last
     assert last_call["bind_vars"].get("older_than") == "2020-01-01T00:00:00"
 
+
+
+def test_one_collection_as_source_and_target_is_warned_about():
+    """Issue #7 asked whether it works; it matches records to themselves."""
+    import warnings as _w
+
+    from test_wiring_conformance import FakeDatabase
+
+    from entity_resolution.services.cross_collection_matching_service import CrossCollectionMatchingService
+
+    with pytest.warns(UserWarning, match="as both source and target"):
+        CrossCollectionMatchingService(FakeDatabase(), source_collection="c", target_collection="c", edge_collection="e")
+    with _w.catch_warnings():
+        _w.simplefilter("error", UserWarning)
+        CrossCollectionMatchingService(FakeDatabase(), source_collection="a", target_collection="b", edge_collection="e")
