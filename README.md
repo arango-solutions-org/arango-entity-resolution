@@ -120,6 +120,47 @@ Operators: `not_null`, `equals`, `not_equal`, `in`, `min_length`, `max_length`, 
 
 A config key that nothing reads, usually a misspelling, raises a `UserWarning` naming it and the key it most resembles, instead of silently running the default.
 
+### Resolving one scope of a shared collection
+
+One collection can hold several independent slices, such as many ontologies, and be resolved one slice at a time. `scope` names the slice. Blocking reads only records in it, on both sides of every pair. Every edge the run writes carries it. Clustering follows only edges whose two records are in it, under every backend, and replaces only that scope's clusters instead of truncating the collection. Scoped clusters have stable keys (the scope's values plus a hash of the members) and carry `scope`. Membership is decided by the records, so a steward's verdict edges count.
+
+```yaml
+entity_resolution:
+  collection_name: ontology_classes
+  edge_collection: class_similarity
+  cluster_collection: class_clusters
+  scope: {ontology_id: onto_a}
+
+  blocking:
+    fields: [{field: label}]
+    filters: {expired: {equals: NEVER}}
+    merge_mode: union            # or intersection
+    strategies:                  # several strategies in one run
+      - {strategy: bm25, search_field: label}
+      - {strategy: vector, embedding_field: label_embedding, similarity_threshold: 0.85}
+
+  similarity:
+    threshold: 0.75
+    field_weights: {label: 0.4, uri: 0.2, label_embedding: 0.2, graph_context: 0.2}
+    field_algorithms: {uri: exact, label_embedding: cosine}
+    field_policies: {uri: match_only}    # a URI match counts; a mismatch is neutral
+    normalization: {fold_accents: true}  # NFKC runs by default
+    graph_context:
+      neighbor_identity: uri             # compare neighbours by uri, not _id
+      features: [neighbor_jaccard]
+      relations:
+        - {name: parents, collection: subclass_of, direction: outbound, weight: 2,
+           edge_filters: {expired: {equals: NEVER}}}
+        - {name: properties, collection: rdfs_domain, direction: inbound,
+           edge_filters: {expired: {equals: NEVER}}}
+
+  edges:
+    metadata: {run_id: r42}
+    include_field_scores: true
+```
+
+Each entry of `blocking.strategies` overrides the section's own settings and adds to its `filters`. Each graph relation scores as `graph_<name>`: the Jaccard of the two records' neighbours over that relation. `graph_context` combines the relations by weight. Any of them can be weighted in `field_weights` like an attribute. When neither record has a neighbour over a relation, its score is unknown, not 0: it leaves the weighting, and takes the null level under Fellegi-Sunter. `GoldenRecordPersistenceService(scope=...)` builds and retires golden records inside one scope.
+
 ### Clustering Backends
 
 The default `backend: auto` selects the best available backend based on edge count, optional dependencies, and whether the ArangoDB Graph Analytics Engine is reachable:
