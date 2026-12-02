@@ -1,7 +1,7 @@
 # State-of-the-Art and Competitive Scorecard
 
 **Evaluated:** December 2, 2026  
-**Release baseline:** `v3.12.1`  
+**Release baseline:** `v3.12.2`  
 **Overall competitive score:** **6.4/10 — differentiated mid-tier contender**
 
 The project now has one of the broadest **open, graph-native ER toolkits** rather
@@ -12,7 +12,7 @@ diagnostics and proven scale — though the modeling itself is now near parity;
 Zingg leads in learned blocking and active learning; and Senzing/AWS/commercial
 MDM platforms lead in entity-centric operation, scale, and governance.
 
-Re-evaluated at 3.12.1 on December 2. Graph-context matching moves up one
+Re-evaluated at 3.12.2 on December 2. Graph-context matching moves up one
 point, from 5 to 6, and the total from 6.3 to 6.4. Graph evidence is no longer
 one undirected union over every edge collection, compared by document id and
 reaching only the Fellegi-Sunter scorer:
