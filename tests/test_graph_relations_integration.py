@@ -162,4 +162,6 @@ def test_an_unknown_relation_leaves_the_weighting(db_connection, onto):
 def test_relation_features_join_the_fellegi_sunter_vector(db_connection, onto):
     pipeline = _pipeline(db_connection, onto, {"label": 1.0})
     names = pipeline.build_model_parameter_estimator().field_names
-    assert {"graph_parents", "graph_children", "graph_properties", "graph_domain", "graph_context"} <= set(names)
+    assert {"graph_parents", "graph_children", "graph_properties", "graph_domain"} <= set(names)
+    # The combination of those scores would count the same evidence twice.
+    assert "graph_context" not in names

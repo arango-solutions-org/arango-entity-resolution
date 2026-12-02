@@ -50,7 +50,9 @@ class GraphContextConfig:
     ):
         self.edge_collections = list(edge_collections or [])
         self.max_hops = int(max_hops)
-        self.features = list(features or GRAPH_CONTEXT_FEATURES)
+        # Omitted means the defaults; an explicit [] means none, so a
+        # relations-only context does not also carry the union features.
+        self.features = list(GRAPH_CONTEXT_FEATURES if features is None else features)
         # shared_neighbor_count is normalised to [0,1] by dividing by this cap.
         self.count_saturation = int(count_saturation)
         self.relations = [dict(r) if isinstance(r, dict) else r for r in (relations or [])]
