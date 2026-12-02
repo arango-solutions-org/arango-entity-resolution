@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Python 3.13 is supported and tested in CI (the full unit suite passes on
+  3.13 with numpy 2.5 and pandas 3.1).
 - `active_learning.low_threshold`/`high_threshold` (and the MCP
   `active_learning_*_threshold` arguments) are unset by default instead of
   0.55/0.80. The band applied is the same, but it is now reported as the
