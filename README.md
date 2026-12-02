@@ -1,8 +1,18 @@
 # ArangoDB Entity Resolution
 
-An entity resolution library for ArangoDB that identifies and links records referring to the same real-world entity across multiple data sources, using record blocking, field-level and probabilistic scoring, graph clustering, and optional LLM verification. Matching quality and speed are measured on public benchmarks up to 66,879 records; see [Benchmark Results](#benchmark-results) and the [scale limits](docs/BENCHMARKS.md#scale-limits).
+An open-source accelerator for entity resolution on ArangoDB.
 
-**Version 3.12.2** | [Changelog](CHANGELOG.md) | [PyPI](https://pypi.org/project/arango-entity-resolution/)
+A knowledge graph built from several sources holds the same customer, company or person many times, written differently in each. Resolving those duplicates usually means buying a commercial tool or service, or spending months building blocking, matching, clustering and review yourself. This accelerator gives you a working pipeline that you configure instead:
+- record blocking;
+- field-level and probabilistic scoring;
+- graph clustering and golden records;
+- a steward review UI;
+- optional LLM verification;
+- an MCP server for AI agents.
+
+It all runs where your graph already lives. Matching quality and speed are measured on public benchmarks of up to 66,879 records: see [Benchmark Results](#benchmark-results) and the [scale limits](docs/BENCHMARKS.md#scale-limits).
+
+**Version 3.12.3** | [Changelog](CHANGELOG.md) | [PyPI](https://pypi.org/project/arango-entity-resolution/)
 
 ## Installation
 
@@ -21,6 +31,50 @@ pip install "arango-entity-resolution[mcp,llm,ml,ui,onnx,sparse]"  # Everything
 
 ## Quick Start
 
+### Try it in five minutes
+
+You need Docker and Python 3.10 or later. Start ArangoDB and install the library:
+
+```bash
+docker run -d --name arangodb -p 8529:8529 -e ARANGO_ROOT_PASSWORD=letmein arangodb:3.12
+pip install arango-entity-resolution
+```
+
+Then resolve six customer records, written three different ways, into two entities:
+
+```python
+from arango import ArangoClient
+from entity_resolution import ConfigurableERPipeline, ERPipelineConfig
+
+db = ArangoClient(hosts="http://localhost:8529").db("_system", username="root", password="letmein")
+customers = db.collection("customers") if db.has_collection("customers") else db.create_collection("customers")
+customers.truncate()
+customers.insert_many([
+    {"_key": "1", "name": "Acme Corporation",      "city": "Boston",  "phone": "617-555-0100"},
+    {"_key": "2", "name": "ACME Corp.",            "city": "Boston",  "phone": "(617) 555-0100"},
+    {"_key": "3", "name": "Acme Corp",             "city": "Boston",  "phone": "6175550100"},
+    {"_key": "4", "name": "Globex Industries",     "city": "Chicago", "phone": "312-555-0199"},
+    {"_key": "5", "name": "Globex Industries Inc", "city": "Chicago", "phone": "312 555 0199"},
+    {"_key": "6", "name": "Initech",               "city": "Austin",  "phone": "512-555-0142"},
+])
+
+config = ERPipelineConfig.from_dict({"entity_resolution": {
+    "collection_name": "customers",
+    "blocking": {"strategy": "exact", "fields": ["city"]},       # only compare records in the same city
+    "similarity": {
+        "field_weights": {"name": 0.6, "phone": 0.4},
+        "transformers": {"name": ["company_suffix"], "phone": ["digits_only"]},
+        "threshold": 0.8,
+    },
+}})
+ConfigurableERPipeline(db=db, config=config).run()
+
+for cluster in db.collection("entity_clusters").all():
+    print(sorted(cluster["member_keys"]))   # ['1', '2', '3'] and ['4', '5']
+```
+
+From here, point `collection_name` at your own data, choose a blocking strategy that suits it, and open the steward Workbench (`arango-er ui`) to review the results.
+
 ### CLI
 
 ```bash
@@ -37,10 +91,12 @@ arango-er export --collection companies --output-dir ./exports
 
 ### Python
 
+With a YAML config file and a python-arango database handle `db`, as in the five-minute example:
+
 ```python
 from entity_resolution import ConfigurableERPipeline, ERPipelineConfig
 
-config = ERPipelineConfig.from_yaml("config/er_config.example.yaml")
+config = ERPipelineConfig.from_yaml("config/er_config.example.yaml")  # in this repository
 pipeline = ConfigurableERPipeline(config=config, db=db)
 results = pipeline.run()
 
@@ -490,7 +546,7 @@ src/entity_resolution/
 | [Provider Matrix](docs/guides/PROVIDER_MATRIX.md) | LLM and embedding provider comparison |
 | [Migration Guide](docs/guides/MIGRATION_GUIDE_V3.md) | Upgrading from v1.x or v2.x |
 | [Benchmarks](docs/BENCHMARKS.md) | Measured results on public ER benchmarks |
-| [PRD](docs/PRD.md) | Product requirements and roadmap |
+| [PRD](docs/PRD.md) | Requirements and roadmap |
 
 ## Examples
 
@@ -524,11 +580,7 @@ Pre-commit hooks validate syntax, check for hardcoded credentials, and verify cr
 
 ## Contributing
 
-1. Review the [PRD](docs/PRD.md) and [Documentation Index](docs/README.md)
-2. Install git hooks: `./scripts/setup-git-hooks.sh`
-3. Follow Python 3.10+ with type hints, DRY principles, and comprehensive docstrings
-4. Run `make test` before submitting PRs
-5. Update documentation for any user-facing changes
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, running the checks and integration tests, and what a pull request needs.
 
 ## License
 

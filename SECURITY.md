@@ -193,11 +193,13 @@ If credentials are exposed:
 
 ---
 
-## Security Contact
+## Reporting a vulnerability
 
-For security issues:
-- Create a GitHub issue tagged "security"
-- Or email: security@your-organization.com
+Do not open a public issue for a security problem: everyone can read it before
+a fix exists. Email it to ArangoDB's Chief Security Officer at
+**frank@arangodb.com**, with the affected version, the steps to reproduce, and
+what an attacker could do. You will get a reply by email, and the fix and its
+disclosure are coordinated with you.
 
 ---
 
