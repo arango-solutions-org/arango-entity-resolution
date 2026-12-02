@@ -212,6 +212,11 @@ class MultiStrategyOrchestrator:
     ) -> "MultiStrategyOrchestrator":
         """Build an orchestrator from a YAML/dict configuration.
 
+        Types ``collect`` and ``bm25`` take the keys below. Types ``vector``,
+        ``lsh`` and ``graph_embedding`` take the keys of the pipeline's
+        ``blocking`` section (``embedding_field``, ``similarity_threshold``,
+        ``limit_per_entity``, ...) and are built as the pipeline builds them.
+
         Expected format (every strategy entry needs its own ``collection``)::
 
             orchestrator:
@@ -280,6 +285,24 @@ class MultiStrategyOrchestrator:
             "collect": ("collection", "blocking_fields"),
             "bm25": ("collection", "search_field"),
         }
+
+        from ..config.er_config import BlockingConfig
+        from ..strategies.factory import build_blocking_strategy
+
+        # The other strategies are built the way the pipeline builds them:
+        # the entry, less its type and collection, is a blocking config.
+        def shared_builder(stype: str):
+            def build(cfg: Dict[str, Any]):
+                settings = {k: v for k, v in cfg.items() if k not in ("type", "collection")}
+                return build_blocking_strategy(
+                    db, cfg["collection"], BlockingConfig.from_dict({**settings, "strategy": stype}),
+                    filters=cfg.get("filters"),
+                )
+            return build
+
+        for stype in ("vector", "lsh", "graph_embedding"):
+            strategy_builders[stype] = shared_builder(stype)
+            required_keys[stype] = ("collection",)
 
         strategies: List[BlockingStrategy] = []
         for index, entry in enumerate(config.get("strategies", [])):

@@ -19,13 +19,8 @@ from ..services.wcc_clustering_service import WCCClusteringService
 from ..services.address_er_service import AddressERService
 from ..services.embedding_service import EmbeddingService
 from ..services.onnx_embedding_backend import OnnxRuntimeEmbeddingBackend
-from ..strategies import (
-    CollectBlockingStrategy,
-    BM25BlockingStrategy,
-    VectorBlockingStrategy,
-    LSHBlockingStrategy,
-    GraphEmbeddingBlockingStrategy,
-)
+from ..strategies.factory import BUILDABLE_STRATEGIES, bm25_fields, build_blocking_strategy
+from .orchestrator import MultiStrategyOrchestrator
 
 
 class ConfigurableERPipeline:
@@ -208,6 +203,8 @@ class ConfigurableERPipeline:
             'candidate_pairs': len(candidate_pairs),
             'runtime_seconds': round(blocking_time, 2)
         }
+        if getattr(self, '_blocking_strategy_stats', None):
+            results['blocking']['strategies'] = self._blocking_strategy_stats
         if self._embedding_preflight_stats is not None:
             results['blocking']['embedding_preflight'] = self._embedding_preflight_stats
             results['embedding']['preflight'] = self._embedding_preflight_stats
@@ -606,162 +603,70 @@ class ConfigurableERPipeline:
         return results
     
     def run_blocking(self) -> list:
-        """Run blocking phase based on configuration."""
-        strategy = self.config.blocking.strategy
-        self._embedding_preflight_stats = None
-        
-        if strategy == 'exact':
-            # Use CollectBlockingStrategy
-            blocking_fields, computed_fields = self._get_blocking_fields()
-            blocking_strategy = CollectBlockingStrategy(
-                db=self.db,
-                collection=self.config.collection_name,
-                filters=self.config.effective_blocking_filters(),
-                blocking_fields=blocking_fields,
-                max_block_size=self.config.blocking.max_block_size,
-                min_block_size=self.config.blocking.min_block_size,
-                computed_fields=computed_fields or None,
-                allow_unsafe_expressions=self.config.blocking.allow_unsafe_expressions,
-            )
-            return list(blocking_strategy.generate_candidates())
-        
-        elif strategy in ('bm25', 'arangosearch'):
-            # Note: 'arangosearch' is a deprecated alias for 'bm25'.
-            return self._run_bm25_blocking()
+        """Run blocking phase based on configuration.
 
-        elif strategy == 'vector':
-            embedding_field = self.config.blocking.embedding_field
-            if not embedding_field and self.config.embedding:
-                embedding_field = self.config.embedding.embedding_field
-
-            blocking_strategy = VectorBlockingStrategy(
-                db=self.db,
-                collection=self.config.collection_name,
-                filters=self.config.effective_blocking_filters(),
-                embedding_field=embedding_field or 'embedding_vector',
-                similarity_threshold=self.config.blocking.similarity_threshold,
-                limit_per_entity=self.config.blocking.limit_per_entity,
-                blocking_field=self.config.blocking.blocking_field,
-            )
-            self._embedding_preflight_stats = blocking_strategy.check_embeddings_exist()
-            return list(blocking_strategy.generate_candidates())
-
-        elif strategy == 'lsh':
-            embedding_field = self.config.blocking.embedding_field
-            if not embedding_field and self.config.embedding:
-                embedding_field = self.config.embedding.embedding_field
-
-            blocking_strategy = LSHBlockingStrategy(
-                db=self.db,
-                collection=self.config.collection_name,
-                filters=self.config.effective_blocking_filters(),
-                embedding_field=embedding_field or 'embedding_vector',
-                num_hash_tables=self.config.blocking.num_hash_tables,
-                num_hyperplanes=self.config.blocking.num_hyperplanes,
-                random_seed=self.config.blocking.random_seed,
-                blocking_field=self.config.blocking.blocking_field,
-            )
-            self._embedding_preflight_stats = blocking_strategy.check_embeddings_exist()
-            return list(blocking_strategy.generate_candidates())
-
-        elif strategy == 'graph_embedding':
-            embedding_field = self.config.blocking.embedding_field or 'node_embedding'
-            blocking_strategy = GraphEmbeddingBlockingStrategy(
-                db=self.db,
-                collection=self.config.collection_name,
-                filters=self.config.effective_blocking_filters(),
-                edge_collection=self.config.blocking.edge_collection,
-                embedding_field=embedding_field,
-                similarity_threshold=self.config.blocking.similarity_threshold,
-                limit_per_entity=self.config.blocking.limit_per_entity,
-                blocking_field=self.config.blocking.blocking_field,
-                node2vec_params=self.config.blocking.node2vec_params,
-                create_vector_index=self.config.blocking.create_vector_index,
-            )
-            return list(blocking_strategy.generate_candidates())
-
-        else:
-            self.logger.warning(f"Unknown blocking strategy: {strategy}")
-            return []
-
-
-    def _run_bm25_blocking(self) -> list:
-        """BM25 blocking, with the generic ``blocking.fields`` list read safely.
-
-        ``blocking.fields`` means "block on these together" under ``exact``.
-        BM25 searches ONE field and may filter on one more, so the list does not
-        map onto it, and the mapping used to be silent and wrong
-        (arango-solutions-org/arango-entity-resolution#3):
-
-        - ``fields[1]`` became ``blocking_field``, an exact-equality pre-filter
-          that dropped every pair differing in that field. It is now taken only
-          from an explicit ``blocking.blocking_field``; other entries are ignored
-          with a warning.
-        - A computed field's expression was discarded, so BM25 searched an
-          attribute that does not exist and found nothing. The view indexes
-          stored attributes only, so that is now an error.
-        - Zero candidates finished fast and looked like "no duplicates". On a
-          non-empty collection it now logs a warning naming what was searched.
+        One strategy from ``blocking.strategy``, or several from
+        ``blocking.strategies`` combined by ``blocking.merge_mode``. Every
+        strategy runs with the section's filters and the run's scope.
         """
-        blocking = self.config.blocking
-        generic_fields, computed_fields = self._get_blocking_fields()
+        self._embedding_preflight_stats = None
+        self._blocking_strategy_stats = None
+        entries = getattr(self.config.blocking, "strategy_entries", None)
+        if not entries:
+            if self.config.blocking.strategy not in BUILDABLE_STRATEGIES:
+                self.logger.warning(f"Unknown blocking strategy: {self.config.blocking.strategy}")
+                return []
+            return self._run_strategy(self.config.blocking)
 
-        search_field = blocking.search_field or (generic_fields[0] if generic_fields else None)
-        if not search_field:
-            raise ValueError(
-                "BM25 blocking strategy requires a search_field. "
-                "Set blocking.search_field in your config, or provide at least "
-                "one entry in blocking.fields."
-            )
-        blocking_field = blocking.blocking_field
+        strategies = [self._build_strategy(b) for b in self.config.blocking.strategies]
+        orchestrator = MultiStrategyOrchestrator(
+            strategies=strategies, merge_mode=self.config.blocking.merge_mode,
+        )
+        pairs = orchestrator.run()
+        self._blocking_strategy_stats = [
+            {"strategy": b.strategy, "candidate_pairs": stats.get("candidate_count")}
+            for b, stats in zip(self.config.blocking.strategies,
+                                orchestrator.get_statistics().get("per_strategy", []))
+        ]
+        return pairs
 
-        for role, name in (("search_field", search_field), ("blocking_field", blocking_field)):
-            if name and name in computed_fields:
-                raise ValueError(
-                    f"BM25 blocking cannot use computed field {name!r} as its {role}: "
-                    "the ArangoSearch view indexes stored document attributes, and the "
-                    f"expression {computed_fields[name]!r} exists only in generated "
-                    "blocking queries. Store the value as an attribute, or name a "
-                    f"stored attribute in blocking.{role}."
-                )
+    def _build_strategy(self, blocking):
+        """One configured strategy, with the run's filters (scope included)."""
+        default_embedding = self.config.embedding.embedding_field if self.config.embedding else None
+        strategy = build_blocking_strategy(
+            self.db,
+            self.config.collection_name,
+            blocking,
+            filters=self.config.effective_blocking_filters(blocking),
+            default_embedding_field=default_embedding,
+        )
+        if blocking.strategy in ("vector", "lsh"):
+            self._embedding_preflight_stats = strategy.check_embeddings_exist()
+        return strategy
 
-        if not blocking.search_field:
+    def _run_strategy(self, blocking) -> list:
+        """Run one strategy; say so when BM25 finds nothing in a populated collection.
+
+        Zero candidates finish fast and look like "no duplicates". On a
+        non-empty collection that usually means the view does not index the
+        searched field, so it is reported.
+        """
+        candidates = list(self._build_strategy(blocking).generate_candidates())
+        if candidates or blocking.strategy not in ("bm25", "arangosearch"):
+            return candidates
+        try:
+            records = self.db.collection(self.config.collection_name).count()
+        except Exception:  # count is diagnostic only; never fail blocking on it
+            records = None
+        if records:
+            search_field, blocking_field = bm25_fields(blocking)
             self.logger.warning(
-                "BM25 blocking: blocking.search_field is not set; searching %r, "
-                "the first entry of blocking.fields.", search_field,
+                "BM25 blocking returned zero candidate pairs from %d records "
+                "(view %r, search_field %r, blocking_field %r). That usually "
+                "means a misconfiguration, not an absence of duplicates: check "
+                "that the view indexes the field with its analyzer.",
+                records, f"{self.config.collection_name}_search", search_field, blocking_field,
             )
-        ignored = [f for f in generic_fields if f not in (search_field, blocking_field)]
-        if ignored:
-            self.logger.warning(
-                "BM25 blocking ignores blocking.fields entries %s: it searches one "
-                "field and filters on at most one. Set blocking.blocking_field to "
-                "restrict candidates to records with an equal value in a field.",
-                ignored,
-            )
-
-        search_view = f"{self.config.collection_name}_search"
-        candidates = list(BM25BlockingStrategy(
-            db=self.db,
-            collection=self.config.collection_name,
-            filters=self.config.effective_blocking_filters(),
-            search_view=search_view,
-            search_field=search_field,
-            blocking_field=blocking_field,
-        ).generate_candidates())
-
-        if not candidates:
-            try:
-                records = self.db.collection(self.config.collection_name).count()
-            except Exception:  # count is diagnostic only; never fail blocking on it
-                records = None
-            if records:
-                self.logger.warning(
-                    "BM25 blocking returned zero candidate pairs from %d records "
-                    "(view %r, search_field %r, blocking_field %r). That usually "
-                    "means a misconfiguration, not an absence of duplicates: check "
-                    "that the view indexes the field with its analyzer.",
-                    records, search_view, search_field, blocking_field,
-                )
         return candidates
 
     def _get_blocking_fields(self) -> tuple[list, dict]:

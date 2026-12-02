@@ -7,7 +7,7 @@ shares one collection between many scopes (arango-ontoextract, issue #7) needs
 a filter that keeps every candidate pair inside one scope.
 
 Real classes throughout; only the database wire is faked (FakeDatabase), and
-the strategy classes are swapped in the pipeline module only to record what
+the strategy classes are swapped in the strategy factory only to record what
 the pipeline passes them.
 """
 
@@ -18,7 +18,7 @@ import warnings
 import pytest
 from test_wiring_conformance import FakeDatabase
 
-import entity_resolution.core.configurable_pipeline as pipeline_module
+import entity_resolution.strategies.factory as factory_module
 from entity_resolution import ConfigurableERPipeline
 from entity_resolution.config.er_config import BlockingConfig, ERPipelineConfig
 from entity_resolution.similarity.ann_adapter import ANNAdapter
@@ -151,9 +151,9 @@ class _Recorder:
 def test_pipeline_passes_blocking_filters_to_every_strategy(monkeypatch, strategy, cls_name):
     import inspect
 
-    real = getattr(pipeline_module, cls_name)
+    real = getattr(factory_module, cls_name)
     assert "filters" in inspect.signature(real.__init__).parameters
-    monkeypatch.setattr(pipeline_module, cls_name, _Recorder)
+    monkeypatch.setattr(factory_module, cls_name, _Recorder)
     _Recorder.calls = []
     config = ERPipelineConfig.from_dict({"entity_resolution": {
         "collection_name": "docs",
