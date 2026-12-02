@@ -98,7 +98,7 @@ Provide a practical, ArangoDB-native entity-resolution toolkit that supports:
 
 ### Graph-Aware and Incremental Resolution (Phase 3.1–3.4)
 
-- Graph-context relationship features contributed to Fellegi-Sunter scoring as ordinary learned fields
+- Graph-context relationship features contributed to Fellegi-Sunter and weighted scoring as ordinary fields, per relation and compared by a chosen neighbour attribute
 - Collective / iterative resolution with fixpoint and cycle detection, reachable from `ConfigurableERPipeline.run()` via `collective.enabled`
 - Incremental cluster maintenance: single-record resolve-and-commit with verdict-preserving, idempotent re-clustering. Handles merges and human-verdict splits; data-driven splits from record *updates* are not yet retracted
 - Graph-embedding blocking over node2vec-style embeddings (prototype; unweighted random walks with count-SVD, hard-capped node count)
@@ -137,9 +137,19 @@ The product must allow users to run ER pipelines from configuration without writ
 
 Similarity supports a per-field algorithm, so short names can use an edit-distance measure while phrases and titles use a token measure in the same run.
 
+A field can be compared exactly, by the cosine of stored vectors, or as match-only, where an exact agreement is evidence and anything less is unobserved. Text is Unicode-normalised (NFKC by default) before comparison, and stored values such as 0 and false are compared as stored, not as missing.
+
 Blocking can be restricted to a subset of the collection from pipeline config (`blocking.filters`, `{field: {operator: value}}`). A filter restricts *both* records of every candidate pair under every strategy, so one collection can hold several scopes and be resolved one scope at a time. An operator the product cannot honour is rejected, never skipped.
 
 A configuration key that no part of the product reads is reported to the user, naming the closest known key, rather than silently leaving its default in force.
+
+A run can be confined to one scope of a shared collection (`scope: {field: value}`). Blocking reads only records in the scope, on both sides of every pair; every edge the run writes carries the scope; clustering follows only edges whose two records are in it, under every clustering backend, and replaces only that scope's clusters, which have stable keys derived from the scope and their members. Golden-record persistence given the scope builds from and retires only that scope's records. Membership is decided by the records, so steward verdict edges and edges written before the scope was configured count.
+
+Edges the pipeline writes can carry caller metadata (`edges.metadata`) and the per-field scores behind their score (`edges.include_field_scores`), computed under the configured scoring method. A re-run refreshes an edge's score and metadata and never alters a steward's verdict on it.
+
+Several blocking strategies can run in one pipeline run from configuration (`blocking.strategies`), their candidate pairs combined by union or intersection (`blocking.merge_mode`). Every strategy runs with the blocking section's filters and the run's scope.
+
+Relationship evidence can be configured per relation (edge collection, direction, weight, edge and vertex filters), each relation scored on its own and the relations combined by weight, with neighbours compared by a chosen attribute rather than only by document identity. Graph evidence can be used as a weighted field as well as a Fellegi-Sunter field. A relation neither record has a neighbour over is unknown, not a disagreement. A configured edge collection that does not exist is an error, never a silently empty relation.
 
 ### FR-2. Result Inspection
 
