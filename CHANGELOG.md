@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-02
+
+A minor release for consumers that keep many independent slices in one
+collection, as arango-ontoextract keeps every ontology in one (issue #7).
+Blocking filters, a run `scope`, several blocking strategies in one run,
+edge metadata, per-relation graph evidence compared by attribute and
+weighted like any field, and exact, match-only and cosine fields all come
+from pipeline config. The `services.*_wp13` import paths announced for
+removal are removed.
+
+Where issue #7 left a design choice open, these defaults are taken, and
+each is stated where it applies below: a scope is a mapping of record
+fields to values; an edge is in scope when both of its records are; a
+relation neither record has a neighbour over is unknown, not 0; neighbour
+identity is one attribute that each relation can override; and scoped
+cluster keys are the scope's values plus a hash of the members.
+
+**Upgrading:**
+- Import the canonical-hub resolver from `entity_resolution.canonical_hub`;
+  the `services.fabric_*_wp13` paths are gone.
+- A pipeline re-run now refreshes the score and metadata of an edge it
+  finds again; verdict flags are kept (see Changed).
+- Scores change for text with Unicode compatibility forms (NFKC is now
+  applied), and for fields whose stored value is `0` or `false`, which were
+  compared as missing. Set `similarity.normalization.unicode: null` to keep
+  the old text behaviour.
+- `similarity.graph_context.max_hops: 3` is now a validation error; it was
+  walked as 2.
+- A graph-context edge collection that does not exist, or a failed
+  neighbour fetch, now raises instead of silently dropping graph evidence.
+- BM25 `min_length` means "at least", and a bad blocking filter fails when
+  the strategy is built.
+
+### Removed
+
+- `entity_resolution.services.fabric_canonical_hub_resolver_wp13` and
+  `entity_resolution.services.fabric_arango_vector_provider_wp13`, deprecated
+  since 3.9.0. Import from `entity_resolution.canonical_hub`.
+
 ### Added
 
 - `blocking.filters` in pipeline config: `{field: {operator: value}}` filters
