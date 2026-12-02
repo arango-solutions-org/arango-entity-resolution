@@ -70,6 +70,7 @@ class BatchSimilarityService:
         normalization_config: Optional[Dict[str, Any]] = None,
         field_transformers: Optional[Dict[str, Any]] = None,
         field_algorithms: Optional[Dict[str, str]] = None,
+        field_policies: Optional[Dict[str, str]] = None,
         progress_callback: Optional[Callable[[int, int], None]] = None,
         scoring_method: str = "weighted_heuristic",
         fs_scorer: Optional[Any] = None,
@@ -118,14 +119,8 @@ class BatchSimilarityService:
         self.progress_callback = progress_callback
         self.field_transformers = field_transformers or {}
         
-        # Set default normalization
-        default_norm = {
-            "strip": True,
-            "case": "upper",
-            "remove_extra_whitespace": True,
-            "remove_punctuation": False
-        }
-        self.normalization_config = {**default_norm, **(normalization_config or {})}
+        # Defaults live in WeightedFieldSimilarity; only overrides are passed.
+        self.normalization_config = dict(normalization_config or {})
         
         # Graph features named in field_weights (graph_<relation>,
         # graph_context, ...) are pair-level scores from the neighbour cache,
@@ -148,6 +143,7 @@ class BatchSimilarityService:
             normalization_config=self.normalization_config,
             field_transformers=self.field_transformers,
             field_algorithms=field_algorithms,
+            field_policies=field_policies,
         ) if normalized_weights else None
         self.algorithm_name = similarity_algorithm if isinstance(similarity_algorithm, str) else "custom"
 
@@ -392,7 +388,9 @@ class BatchSimilarityService:
             # Build query to fetch only needed fields (graph features are not
             # attributes)
             fields = [f for f in self.field_weights if f not in self.graph_fields]
-            fields_str = ', '.join([f'"{f}": doc.{f} || ""' for f in fields])
+            # The stored value itself: `doc.f || ""` turned 0 and false into
+            # "", which compared as missing, and is null-safe anyway.
+            fields_str = ', '.join([f'"{f}": doc.{f}' for f in fields])
             
             query = f"""
             FOR doc IN @@collection

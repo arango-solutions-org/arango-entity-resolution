@@ -68,12 +68,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Fellegi-Sunter, rather than scoring 0. Naming a graph feature the context
   does not produce is a validation error.
 
+- Field algorithms `exact` (equal after normalisation) and `cosine` (the
+  cosine of two stored vectors, clamped to [0, 1]), and
+  `similarity.field_policies` with `match_only`: an exact agreement counts,
+  and anything less is unobserved rather than a 0 with full weight, under
+  both weighted and Fellegi-Sunter scoring (issue #7, the smaller asks).
+  `cosine` is per-field only; a value that is not a vector of the other's
+  length is skipped as missing.
+- `similarity.normalization` sets the text normalisation applied before
+  comparison: `unicode` (default `NFKC`), `fold_accents` (default off),
+  `case` (`upper`, `lower` or `casefold`), `strip`,
+  `remove_extra_whitespace` and `remove_punctuation`; the pipeline never
+  passed one. Per-field transformers `nfkc` and `fold_accents` exist too.
+  Exact blocking still compares stored values: block on a computed field to
+  normalise there.
+
 ### Fixed
 
 - Vector and BM25 blocking applied filters to the source record only, so a
   candidate outside the filter could pair with one inside it. Both now filter
   both sides. Vector honoured only `equals` and `in`, and BM25 only `not_null`
   and `min_length` on two fields; both silently skipped every other operator.
+- No Unicode normalisation ran before field comparison, so a fullwidth
+  "Ｐｅｒｓｏｎ" scored 0.0 against "Person" with Jaro-Winkler. Values are now
+  NFKC-normalised by default, which changes scores only for text with
+  compatibility forms (fullwidth, halfwidth, circled, Roman numerals...).
+- The record fetch for scoring returned `doc.field || ""`, which turned a
+  stored `0` or `false` into an empty string that was then skipped as
+  missing. Stored values are now compared as they are.
 - A graph-context edge collection that does not exist raised nothing: it was
   skipped with a debug message, and any failure while fetching neighbours
   was swallowed, so every pair was scored without its graph evidence and the

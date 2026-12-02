@@ -398,6 +398,8 @@ class SimilarityConfig:
         auto_threshold_min_valley_depth: float = 0.15,
         comparison_levels: Optional[Dict[str, Any]] = None,
         field_algorithms: Optional[Dict[str, str]] = None,
+        field_policies: Optional[Dict[str, str]] = None,
+        normalization: Optional[Dict[str, Any]] = None,
     ):
         """
         Initialize similarity configuration.
@@ -463,6 +465,12 @@ class SimilarityConfig:
         #: Per-field override of ``algorithm``, e.g. ``{"title": "jaccard"}``:
         #: a token measure for multi-word phrases, edit distance for names.
         self.field_algorithms = dict(field_algorithms or {})
+        #: Per-field policy, e.g. ``{"uri": "match_only"}``: an exact match
+        #: counts, a mismatch is unobserved rather than a 0.
+        self.field_policies = dict(field_policies or {})
+        #: Overrides of the text normalisation applied before comparison
+        #: (``unicode``, ``fold_accents``, ``case``, ``strip``, ...).
+        self.normalization = dict(normalization or {})
         self.scoring_method = scoring_method
         self.match_prior = match_prior
         self.agreement_thresholds = agreement_thresholds or {}
@@ -481,6 +489,8 @@ class SimilarityConfig:
             field_weights=config_dict.get('field_weights', {}),
             transformers=config_dict.get('transformers', {}),
             field_algorithms=config_dict.get('field_algorithms'),
+            field_policies=config_dict.get('field_policies'),
+            normalization=config_dict.get('normalization'),
             scoring_method=config_dict.get('scoring_method', 'weighted_heuristic'),
             match_prior=config_dict.get('match_prior'),
             agreement_thresholds=config_dict.get('agreement_thresholds', {}),
@@ -507,6 +517,10 @@ class SimilarityConfig:
         }
         if self.field_algorithms:
             out['field_algorithms'] = dict(self.field_algorithms)
+        if self.field_policies:
+            out['field_policies'] = dict(self.field_policies)
+        if self.normalization:
+            out['normalization'] = dict(self.normalization)
         # Round-tripped explicitly: a config flag dropped by to_dict is silently
         # lost on save/reload, and comparison levels change what a learned model
         # means, so losing them would make a persisted model unreproducible.
@@ -1265,6 +1279,33 @@ class CollectiveConfig:
 
 
 
+#: Keys and accepted values of ``similarity.normalization``.
+_NORMALIZATION_OPTIONS = {
+    "unicode": ("NFC", "NFKC", "NFD", "NFKD", None),
+    "fold_accents": (True, False),
+    "case": ("upper", "lower", "casefold", None),
+    "strip": (True, False),
+    "remove_extra_whitespace": (True, False),
+    "remove_punctuation": (True, False),
+}
+
+
+def _normalization_errors(normalization: Dict[str, Any]) -> List[str]:
+    errors = []
+    for key, value in normalization.items():
+        if key not in _NORMALIZATION_OPTIONS:
+            errors.append(
+                f"similarity.normalization has unknown key {key!r}; "
+                f"valid: {sorted(_NORMALIZATION_OPTIONS)}"
+            )
+        elif value not in _NORMALIZATION_OPTIONS[key]:
+            errors.append(
+                f"similarity.normalization.{key} must be one of "
+                f"{_NORMALIZATION_OPTIONS[key]}, got: {value!r}"
+            )
+    return errors
+
+
 class _ReadTracker(dict):
     """A config section that records which keys its parser read.
 
@@ -1657,17 +1698,27 @@ class ERPipelineConfig:
                 f"got: {self.similarity.threshold}"
             )
         
+        from ..similarity.weighted_field_similarity import WeightedFieldSimilarity as _WFS
+        field_algorithms = tuple(_WFS.ALGORITHMS)
+        text_algorithms = tuple(a for a in field_algorithms if a not in _WFS.VECTOR_ALGORITHMS)
         for field_name, algo in self.similarity.field_algorithms.items():
-            if algo not in ('jaro_winkler', 'levenshtein', 'jaccard'):
+            if algo not in field_algorithms:
                 errors.append(
-                    f"similarity.field_algorithms[{field_name!r}] must be 'jaro_winkler', "
-                    f"'levenshtein', or 'jaccard', got: {algo}"
+                    f"similarity.field_algorithms[{field_name!r}] must be one of "
+                    f"{field_algorithms}, got: {algo}"
                 )
-        if self.similarity.algorithm not in ('jaro_winkler', 'levenshtein', 'jaccard'):
+        if self.similarity.algorithm not in text_algorithms:
             errors.append(
-                f"similarity.algorithm must be 'jaro_winkler', 'levenshtein', or 'jaccard', "
+                f"similarity.algorithm must be one of {text_algorithms}, "
                 f"got: {self.similarity.algorithm}"
             )
+        for field_name, policy in self.similarity.field_policies.items():
+            if policy not in _WFS.FIELD_POLICIES:
+                errors.append(
+                    f"similarity.field_policies[{field_name!r}] must be one of "
+                    f"{sorted(_WFS.FIELD_POLICIES)}, got: {policy!r}"
+                )
+        errors.extend(_normalization_errors(self.similarity.normalization))
         
         if self.similarity.field_weights:
             if not all(w >= 0 for w in self.similarity.field_weights.values()):

@@ -6,9 +6,11 @@ scores across multiple fields between two documents. It supports multiple
 similarity algorithms and configurable field weights.
 """
 
-from typing import Dict, Any, Callable, Optional, Union
+from typing import Dict, Any, Callable, Optional, Sequence, Union
 import logging
+import math
 import re
+import unicodedata
 
 # Similarity algorithms
 try:
@@ -57,8 +59,19 @@ class WeightedFieldSimilarity:
     ALGORITHMS = {
         'jaro_winkler': 'jaro_winkler',
         'levenshtein': 'levenshtein',
-        'jaccard': 'jaccard'
+        'jaccard': 'jaccard',
+        'exact': 'exact',
+        'cosine': 'cosine',
     }
+    #: Algorithms that compare the stored value itself, not its normalised
+    #: text. ``cosine`` reads a vector, so it is a per-field choice only.
+    VECTOR_ALGORITHMS = {'cosine'}
+    #: ``match_only``: an exact agreement counts; anything less is treated as
+    #: unobserved (left out of the weighting, the null level under
+    #: Fellegi-Sunter) instead of as evidence against the match.
+    FIELD_POLICIES = {'match_only'}
+    #: Unicode normal forms ``normalization_config['unicode']`` accepts.
+    UNICODE_FORMS = {'NFC', 'NFKC', 'NFD', 'NFKD'}
     
     # Null handling strategies
     NULL_STRATEGIES = {'skip', 'zero', 'default'}
@@ -79,6 +92,8 @@ class WeightedFieldSimilarity:
         'street_suffix',
         'company_suffix',
         'missing_sentinels',
+        'nfkc',
+        'fold_accents',
     }
     
     def __init__(
@@ -90,6 +105,7 @@ class WeightedFieldSimilarity:
         normalization_config: Optional[Dict[str, Any]] = None,
         field_transformers: Optional[Dict[str, Union[str, list[Union[str, Dict[str, Any]]]]]] = None,
         field_algorithms: Optional[Dict[str, Union[str, Callable[[str, str], float]]]] = None,
+        field_policies: Optional[Dict[str, str]] = None,
     ):
         """
         Initialize weighted field similarity.
@@ -110,12 +126,17 @@ class WeightedFieldSimilarity:
                 - "default": Use default value (not yet implemented)
             normalization_config: String normalization options:
                 {
+                    "unicode": "NFKC",          # Unicode normal form, or None
+                    "fold_accents": False,      # "café" -> "cafe"
                     "strip": True,              # Remove leading/trailing whitespace
-                    "case": "upper",            # "upper", "lower", or None
+                    "case": "upper",            # "upper", "lower", "casefold", or None
                     "remove_punctuation": False,
                     "remove_extra_whitespace": True
                 }
-                Default: {"strip": True, "case": "upper", "remove_extra_whitespace": True}
+                Default: {"unicode": "NFKC", "strip": True, "case": "upper",
+                "remove_extra_whitespace": True}. NFKC folds compatibility
+                forms (fullwidth "Ｆｕｌｌ", ligature "ﬁ") into their plain
+                letters; without it they scored 0 against the ASCII text.
             field_transformers: Optional per-field transformer chains applied before
                 normalization_config. Example:
                 {
@@ -158,15 +179,22 @@ class WeightedFieldSimilarity:
         
         # Set default normalization config
         default_norm = {
+            "unicode": "NFKC",
+            "fold_accents": False,
             "strip": True,
             "case": "upper",
             "remove_extra_whitespace": True,
             "remove_punctuation": False
         }
         self.normalization_config = {**default_norm, **(normalization_config or {})}
+        form = self.normalization_config.get("unicode")
+        if form is not None and form not in self.UNICODE_FORMS:
+            raise ValueError(f"normalization_config['unicode'] must be one of {sorted(self.UNICODE_FORMS)} or None")
         self.field_transformers = self._normalize_field_transformers(field_transformers or {})
         
         # Set up similarity algorithm
+        if isinstance(algorithm, str) and algorithm.lower() in self.VECTOR_ALGORITHMS:
+            raise ValueError("cosine compares stored vectors and is a per-field algorithm only")
         self.similarity_fn = self._setup_algorithm(algorithm)
         self.algorithm_name = algorithm if isinstance(algorithm, str) else "custom"
         # Per-field overrides of the default algorithm. An edit-distance measure
@@ -177,10 +205,51 @@ class WeightedFieldSimilarity:
         self._field_fns = {
             name: self._setup_algorithm(algo) for name, algo in self.field_algorithms.items()
         }
+        self._vector_fields = {
+            name for name, algo in self.field_algorithms.items()
+            if isinstance(algo, str) and algo.lower() in self.VECTOR_ALGORITHMS
+        }
+        self.field_policies = dict(field_policies or {})
+        unknown = set(self.field_policies.values()) - self.FIELD_POLICIES
+        if unknown:
+            raise ValueError(f"Unknown field policy {sorted(unknown)}; supported: {sorted(self.FIELD_POLICIES)}")
         
         # Initialize logger
         self.logger = logging.getLogger(f"{__name__}.{self.__class__.__name__}")
     
+    def _compare(self, field: str, val1: Any, val2: Any) -> Union[str, float]:
+        """One field's comparison: a score, ``"skip"`` or ``"zero"``.
+
+        ``"skip"`` leaves the field out (no evidence) and ``"zero"`` counts its
+        weight at 0, both per ``handle_nulls`` for a missing value. A failed
+        comparison and a ``match_only`` field short of an exact match are
+        skipped whatever ``handle_nulls`` says: neither is evidence against.
+        """
+        if val1 is None or val2 is None:
+            return self.handle_nulls if self.handle_nulls in ("skip", "zero") else "skip"
+
+        if field in self._vector_fields:
+            score = self._cosine(val1, val2)
+            if score is None:
+                return self.handle_nulls if self.handle_nulls in ("skip", "zero") else "skip"
+        else:
+            val1_norm = self._normalize_value(field, str(val1))
+            val2_norm = self._normalize_value(field, str(val2))
+            if not val1_norm or not val2_norm:
+                return self.handle_nulls if self.handle_nulls in ("skip", "zero") else "skip"
+            try:
+                score = self._field_fns.get(field, self.similarity_fn)(val1_norm, val2_norm)
+            except Exception as e:
+                # A failed comparison is missing evidence, in both methods.
+                self.logger.warning(
+                    f"Similarity computation failed for field '{field}': {e}",
+                    exc_info=True
+                )
+                return "skip"
+        if self.field_policies.get(field) == "match_only" and score < 1.0:
+            return "skip"
+        return score
+
     def compute(
         self,
         doc1: Dict[str, Any],
@@ -208,42 +277,12 @@ class WeightedFieldSimilarity:
         total_weight = 0.0
         
         for field, weight in self.field_weights.items():
-            val1 = doc1.get(field)
-            val2 = doc2.get(field)
-            
-            # Handle nulls
-            if val1 is None or val2 is None:
-                if self.handle_nulls == "skip":
-                    continue
-                elif self.handle_nulls == "zero":
-                    total_weight += weight
-                    # Don't add to total_score (contributes 0.0)
-                    continue
-                # else: default value handling could go here in future
-        
-            # Normalize values
-            val1_norm = self._normalize_value(field, str(val1) if val1 is not None else '')
-            val2_norm = self._normalize_value(field, str(val2) if val2 is not None else '')
-            
-            if not val1_norm or not val2_norm:
-                if self.handle_nulls == "skip":
-                    continue
-                elif self.handle_nulls == "zero":
-                    total_weight += weight
-                    continue
-            
-            # Compute field similarity
-            try:
-                score = self._field_fns.get(field, self.similarity_fn)(val1_norm, val2_norm)
-                total_score += score * weight
-                total_weight += weight
-            except Exception as e:
-                # Log but don't fail
-                self.logger.warning(
-                    f"Similarity computation failed for field '{field}': {e}",
-                    exc_info=True
-                )
+            outcome = self._compare(field, doc1.get(field), doc2.get(field))
+            if outcome == "skip":
                 continue
+            total_weight += weight
+            if outcome != "zero":
+                total_score += outcome * weight
         
         return round(total_score / total_weight, 4) if total_weight > 0 else 0.0
     
@@ -270,53 +309,23 @@ class WeightedFieldSimilarity:
                 },
                 "weighted_score": 0.87
             }
+            A field that was not compared has the score ``None``.
         """
         field_scores = {}
         total_score = 0.0
         total_weight = 0.0
         
         for field, weight in self.field_weights.items():
-            val1 = doc1.get(field)
-            val2 = doc2.get(field)
-            
-            # Handle nulls
-            if val1 is None or val2 is None:
-                if self.handle_nulls == "skip":
-                    field_scores[field] = None
-                    continue
-                elif self.handle_nulls == "zero":
-                    field_scores[field] = 0.0
-                    total_weight += weight
-                    continue
-            
-            # Normalize values
-            val1_norm = self._normalize_value(field, str(val1) if val1 is not None else '')
-            val2_norm = self._normalize_value(field, str(val2) if val2 is not None else '')
-            
-            if not val1_norm or not val2_norm:
-                if self.handle_nulls == "skip":
-                    field_scores[field] = None
-                    continue
-                elif self.handle_nulls == "zero":
-                    field_scores[field] = 0.0
-                    total_weight += weight
-                    continue
-            
-            # Compute field similarity
-            try:
-                score = self._field_fns.get(field, self.similarity_fn)(val1_norm, val2_norm)
-                field_scores[field] = round(score, 4)
-                total_score += score * weight
-                total_weight += weight
-            except Exception as e:
-                self.logger.warning(
-                    f"Similarity computation failed for field '{field}': {e}",
-                    exc_info=True
-                )
-                # Same as compute(): a failed comparison is missing evidence.
-                # Scoring it 0.0 with its weight made the two methods return
-                # different overall scores for the same pair.
+            outcome = self._compare(field, doc1.get(field), doc2.get(field))
+            if outcome == "skip":
                 field_scores[field] = None
+                continue
+            total_weight += weight
+            if outcome == "zero":
+                field_scores[field] = 0.0
+                continue
+            field_scores[field] = round(outcome, 4)
+            total_score += outcome * weight
         
         weighted_score = round(total_score / total_weight, 4) if total_weight > 0 else 0.0
         
@@ -325,6 +334,27 @@ class WeightedFieldSimilarity:
             'field_scores': field_scores,
             'weighted_score': weighted_score
         }
+
+    @staticmethod
+    def _cosine(vec1: Any, vec2: Any) -> Optional[float]:
+        """Cosine similarity of two stored vectors, clamped to [0, 1].
+
+        ``None`` when either value is not a non-empty numeric vector of the
+        other's length, or has zero norm: there is nothing to compare. A
+        negative cosine (opposed vectors) scores 0.
+        """
+        if not isinstance(vec1, (list, tuple)) or not isinstance(vec2, (list, tuple)):
+            return None
+        if not vec1 or len(vec1) != len(vec2):
+            return None
+        try:
+            dot = sum(float(a) * float(b) for a, b in zip(vec1, vec2))
+            norm = math.sqrt(sum(float(a) ** 2 for a in vec1)) * math.sqrt(sum(float(b) ** 2 for b in vec2))
+        except (TypeError, ValueError):
+            return None
+        if norm == 0:
+            return None
+        return max(0.0, min(1.0, dot / norm))
     
     def _normalize_value(self, field: str, value: str) -> str:
         """
@@ -337,6 +367,12 @@ class WeightedFieldSimilarity:
         Returns:
             Normalized string
         """
+        form = self.normalization_config.get('unicode')
+        if form:
+            value = unicodedata.normalize(form, value)
+        if self.normalization_config.get('fold_accents'):
+            value = self._fold_accents(value)
+
         value = self._apply_field_transformers(field, value)
 
         if self.normalization_config.get('strip'):
@@ -347,6 +383,8 @@ class WeightedFieldSimilarity:
             value = value.upper()
         elif case == 'lower':
             value = value.lower()
+        elif case == 'casefold':
+            value = value.casefold()
         
         if self.normalization_config.get('remove_extra_whitespace'):
             value = ' '.join(value.split())
@@ -445,7 +483,19 @@ class WeightedFieldSimilarity:
             return self._normalize_company_suffix(value)
         if name == "missing_sentinels":
             return self._blank_missing_sentinels(value, params)
+        if name == "nfkc":
+            return unicodedata.normalize("NFKC", value)
+        if name == "fold_accents":
+            return self._fold_accents(value)
         raise ValueError(f"Unsupported transformer: {name}")
+
+    @staticmethod
+    def _fold_accents(value: str) -> str:
+        """Drop combining marks: "Café" -> "Cafe", "Ångström" -> "Angstrom"."""
+        decomposed = unicodedata.normalize("NFKD", value)
+        return unicodedata.normalize(
+            "NFC", "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+        )
 
     @staticmethod
     def _blank_missing_sentinels(value: str, params: Dict[str, Any]) -> str:
@@ -632,11 +682,19 @@ class WeightedFieldSimilarity:
         
         elif algorithm == "jaccard":
             return self._jaccard_similarity
+
+        elif algorithm == "exact":
+            # After normalisation, so case and Unicode forms do not count.
+            return lambda s1, s2: 1.0 if s1 == s2 else 0.0
+
+        elif algorithm == "cosine":
+            # Applied to the raw vectors in _compare, never to text.
+            return lambda s1, s2: 0.0
         
         else:
             raise ValueError(
                 f"Unknown algorithm: {algorithm}. "
-                f"Supported: 'jaro_winkler', 'levenshtein', 'jaccard', or custom callable"
+                f"Supported: {', '.join(repr(a) for a in self.ALGORITHMS)}, or custom callable"
             )
     
     @staticmethod
