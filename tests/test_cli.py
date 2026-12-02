@@ -15,6 +15,7 @@ import pytest
 from click.testing import CliRunner
 
 from entity_resolution import cli as cli_module
+from entity_resolution import cli_runtime as cli_runtime_module
 
 
 @pytest.fixture
@@ -310,7 +311,7 @@ def test_cli_runtime_health_export_writes_artifact(
     cfg.write_text("entity_resolution: {}\n")
     out_dir = tmp_path / "artifacts"
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -320,7 +321,7 @@ def test_cli_runtime_health_export_writes_artifact(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch", "startup_mode": startup_mode}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
 
     def fake_export_snapshot(snapshot, output_dir, filename_prefix):
         assert snapshot["enabled"] is True
@@ -329,7 +330,7 @@ def test_cli_runtime_health_export_writes_artifact(
         return str(out_dir / "rt_health_20260314_000000.json")
 
     monkeypatch.setattr(
-        cli_module.RuntimeTelemetryService,
+        cli_runtime_module.RuntimeTelemetryService,
         "export_snapshot",
         staticmethod(fake_export_snapshot),
     )
@@ -361,7 +362,7 @@ def test_cli_runtime_health_baseline_and_compare(
     cfg.write_text("entity_resolution: {}\n")
     registry = tmp_path / "runtime_registry.json"
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -380,7 +381,7 @@ def test_cli_runtime_health_baseline_and_compare(
                 "startup_mode": startup_mode,
             }
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
 
     baseline_result = runner.invoke(
         cli_module.main,
@@ -423,7 +424,7 @@ def test_cli_runtime_health_benchmark_outputs_summary(
     cfg = tmp_path / "config.yaml"
     cfg.write_text("entity_resolution: {}\n")
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -432,10 +433,10 @@ def test_cli_runtime_health_benchmark_outputs_summary(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"setup_latency_ms": 12.0, "telemetry": {"fallback_count": 0}}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
 
     monkeypatch.setattr(
-        cli_module.RuntimeBenchmarkService,
+        cli_runtime_module.RuntimeBenchmarkService,
         "run_benchmark",
         staticmethod(
             lambda probe, repeats, warmup_runs=0, profile="default": {
@@ -477,7 +478,7 @@ def test_cli_runtime_health_benchmark_writes_artifact(
     cfg.write_text("entity_resolution: {}\n")
     out_dir = tmp_path / "bench"
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -486,10 +487,10 @@ def test_cli_runtime_health_benchmark_writes_artifact(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"setup_latency_ms": 12.0, "telemetry": {"fallback_count": 0}}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
 
     monkeypatch.setattr(
-        cli_module.RuntimeBenchmarkService,
+        cli_runtime_module.RuntimeBenchmarkService,
         "run_benchmark",
         staticmethod(
             lambda probe, repeats, warmup_runs=0, profile="default": {
@@ -500,7 +501,7 @@ def test_cli_runtime_health_benchmark_writes_artifact(
         ),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeBenchmarkService,
+        cli_runtime_module.RuntimeBenchmarkService,
         "export_benchmark",
         staticmethod(
             lambda benchmark_result, output_dir, filename_prefix: str(
@@ -533,7 +534,7 @@ def test_cli_runtime_health_benchmark_forwards_warmup_runs(
     cfg.write_text("entity_resolution: {}\n")
     captured: dict[str, int | str] = {}
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -546,7 +547,7 @@ def test_cli_runtime_health_benchmark_forwards_warmup_runs(
                 "startup_mode": startup_mode,
             }
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
 
     def _fake_run_benchmark(probe, repeats, warmup_runs=0, profile="default"):
         sample = probe()
@@ -561,7 +562,7 @@ def test_cli_runtime_health_benchmark_forwards_warmup_runs(
         }
 
     monkeypatch.setattr(
-        cli_module.RuntimeBenchmarkService,
+        cli_runtime_module.RuntimeBenchmarkService,
         "run_benchmark",
         staticmethod(_fake_run_benchmark),
     )
@@ -604,7 +605,7 @@ def test_cli_runtime_health_compare_writes_report_artifacts(
     registry.write_text('{"version":1,"baselines":[]}')
     out_dir = tmp_path / "reports"
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -622,9 +623,9 @@ def test_cli_runtime_health_compare_writes_report_artifacts(
                 "telemetry": {"fallback_count": 0},
             }
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -636,7 +637,7 @@ def test_cli_runtime_health_compare_writes_report_artifacts(
         ),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeCompareReportService,
+        cli_runtime_module.RuntimeCompareReportService,
         "export_report",
         staticmethod(
             lambda comparison, output_dir, filename_prefix: {
@@ -674,7 +675,7 @@ def test_cli_runtime_health_gate_success(
     registry = tmp_path / "runtime_registry.json"
     registry.write_text('{"version":1,"baselines":[]}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -683,9 +684,9 @@ def test_cli_runtime_health_gate_success(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -724,7 +725,7 @@ def test_cli_runtime_health_gate_fail_on_regression_exits_2(
     registry = tmp_path / "runtime_registry.json"
     registry.write_text('{"version":1,"baselines":[]}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -733,9 +734,9 @@ def test_cli_runtime_health_gate_fail_on_regression_exits_2(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -772,7 +773,7 @@ def test_cli_runtime_health_gate_bootstraps_missing_baseline(
     registry = tmp_path / "runtime_registry.json"
     registry.write_text('{"version":1,"baselines":[]}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -787,9 +788,9 @@ def test_cli_runtime_health_gate_bootstraps_missing_baseline(
                 "resolved_device": "cpu",
             }
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -800,7 +801,7 @@ def test_cli_runtime_health_gate_bootstraps_missing_baseline(
         ),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "upsert_baseline",
         staticmethod(
             lambda **kwargs: {
@@ -883,7 +884,7 @@ def test_cli_runtime_quality_corpus_init_rejects_existing_without_overwrite(
         raise FileExistsError(f"Refusing to overwrite existing file: {path}")
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "scaffold_corpus",
         staticmethod(_fake_scaffold_corpus),
     )
@@ -914,7 +915,7 @@ def test_cli_runtime_quality_corpus_init_allows_existing_with_overwrite(
         return path
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "scaffold_corpus",
         staticmethod(_fake_scaffold_corpus),
     )
@@ -942,12 +943,12 @@ def test_cli_runtime_quality_benchmark_outputs_metrics(
     corpus.write_text("{}")
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "load_corpus",
         staticmethod(lambda path: {"metadata": {"name": "tiny"}}),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "run_benchmark",
         staticmethod(
             lambda corpus, embed_texts: {
@@ -972,7 +973,7 @@ def test_cli_runtime_quality_benchmark_outputs_metrics(
         def tolist(self):
             return self._rows
 
-    monkeypatch.setattr(cli_module, "EmbeddingService", FakeEmbeddingService)
+    monkeypatch.setattr(cli_runtime_module, "EmbeddingService", FakeEmbeddingService)
 
     result = runner.invoke(
         cli_module.main,
@@ -997,12 +998,12 @@ def test_cli_runtime_quality_benchmark_writes_metrics_artifact(
     out_dir = tmp_path / "quality"
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "load_corpus",
         staticmethod(lambda path: {"metadata": {"name": "tiny"}}),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "run_benchmark",
         staticmethod(
             lambda corpus, embed_texts: {
@@ -1013,7 +1014,7 @@ def test_cli_runtime_quality_benchmark_writes_metrics_artifact(
         ),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "export_metrics",
         staticmethod(
             lambda metrics, output_dir, filename_prefix: str(
@@ -1036,7 +1037,7 @@ def test_cli_runtime_quality_benchmark_writes_metrics_artifact(
         def tolist(self):
             return self._rows
 
-    monkeypatch.setattr(cli_module, "EmbeddingService", FakeEmbeddingService)
+    monkeypatch.setattr(cli_runtime_module, "EmbeddingService", FakeEmbeddingService)
 
     result = runner.invoke(
         cli_module.main,
@@ -1063,12 +1064,12 @@ def test_cli_runtime_quality_baseline_writes_stable_file(
     out_dir = tmp_path / "quality"
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "load_corpus",
         staticmethod(lambda path: {"metadata": {"name": "tiny"}}),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "run_benchmark",
         staticmethod(
             lambda corpus, embed_texts: {
@@ -1079,7 +1080,7 @@ def test_cli_runtime_quality_baseline_writes_stable_file(
         ),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "write_metrics_file",
         staticmethod(lambda metrics, output_path, overwrite: output_path),
     )
@@ -1098,7 +1099,7 @@ def test_cli_runtime_quality_baseline_writes_stable_file(
         def tolist(self):
             return self._rows
 
-    monkeypatch.setattr(cli_module, "EmbeddingService", FakeEmbeddingService)
+    monkeypatch.setattr(cli_runtime_module, "EmbeddingService", FakeEmbeddingService)
 
     result = runner.invoke(
         cli_module.main,
@@ -1125,12 +1126,12 @@ def test_cli_runtime_quality_baseline_passes_no_overwrite_flag(
     captured = {}
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "load_corpus",
         staticmethod(lambda path: {"metadata": {"name": "tiny"}}),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "run_benchmark",
         staticmethod(
             lambda corpus, embed_texts: {
@@ -1146,7 +1147,7 @@ def test_cli_runtime_quality_baseline_passes_no_overwrite_flag(
         return output_path
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityBenchmarkService,
+        cli_runtime_module.RuntimeQualityBenchmarkService,
         "write_metrics_file",
         staticmethod(_fake_write_metrics_file),
     )
@@ -1165,7 +1166,7 @@ def test_cli_runtime_quality_baseline_passes_no_overwrite_flag(
         def tolist(self):
             return self._rows
 
-    monkeypatch.setattr(cli_module, "EmbeddingService", FakeEmbeddingService)
+    monkeypatch.setattr(cli_runtime_module, "EmbeddingService", FakeEmbeddingService)
 
     result = runner.invoke(
         cli_module.main,
@@ -1193,7 +1194,7 @@ def test_cli_runtime_quality_policy_validate_success(
         captured["path"] = path
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityPolicyService,
+        cli_runtime_module.RuntimeQualityPolicyService,
         "validate_policy_file",
         staticmethod(fake_validate_policy_file),
     )
@@ -1219,7 +1220,7 @@ def test_cli_runtime_quality_policy_validate_failure_exits_1(
         raise ValueError("bad policy")
 
     monkeypatch.setattr(
-        cli_module.RuntimeQualityPolicyService,
+        cli_runtime_module.RuntimeQualityPolicyService,
         "validate_policy_file",
         staticmethod(fake_validate_policy_file),
     )
@@ -1244,7 +1245,7 @@ def test_cli_runtime_health_gate_includes_quality_gate(
     baseline.write_text('{"cosine_drift":0.003,"topk_overlap":0.99}')
     current.write_text('{"cosine_drift":0.008,"topk_overlap":0.97}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1253,9 +1254,9 @@ def test_cli_runtime_health_gate_includes_quality_gate(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1302,7 +1303,7 @@ def test_cli_runtime_health_gate_includes_quality_gate_from_corpus(
     baseline.write_text('{"cosine_drift":0.003,"topk_overlap":0.99}')
     corpus.write_text("{}")
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1311,9 +1312,9 @@ def test_cli_runtime_health_gate_includes_quality_gate_from_corpus(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1333,7 +1334,7 @@ def test_cli_runtime_health_gate_includes_quality_gate_from_corpus(
         captured.update(kwargs)
         return {"cosine_drift": 0.008, "topk_overlap": 0.97}
 
-    monkeypatch.setattr(cli_module, "_build_runtime_quality_metrics", _fake_build_runtime_quality_metrics)
+    monkeypatch.setattr(cli_runtime_module, "_build_runtime_quality_metrics", _fake_build_runtime_quality_metrics)
 
     result = runner.invoke(
         cli_module.main,
@@ -1375,7 +1376,7 @@ def test_cli_runtime_health_gate_quality_corpus_requires_baseline(
     corpus = tmp_path / "quality_corpus.json"
     corpus.write_text("{}")
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1384,9 +1385,9 @@ def test_cli_runtime_health_gate_quality_corpus_requires_baseline(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1427,7 +1428,7 @@ def test_cli_runtime_health_gate_quality_metrics_requires_baseline(
     current = tmp_path / "current_quality.json"
     current.write_text('{"cosine_drift":0.008,"topk_overlap":0.97}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1436,9 +1437,9 @@ def test_cli_runtime_health_gate_quality_metrics_requires_baseline(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1483,7 +1484,7 @@ def test_cli_runtime_health_gate_rejects_metrics_and_corpus_together(
     current.write_text('{"cosine_drift":0.008,"topk_overlap":0.97}')
     corpus.write_text("{}")
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1492,9 +1493,9 @@ def test_cli_runtime_health_gate_rejects_metrics_and_corpus_together(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1539,7 +1540,7 @@ def test_cli_runtime_health_gate_rejects_baseline_without_current_input(
     baseline = tmp_path / "baseline_quality.json"
     baseline.write_text('{"cosine_drift":0.003,"topk_overlap":0.99}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1548,9 +1549,9 @@ def test_cli_runtime_health_gate_rejects_baseline_without_current_input(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1599,7 +1600,7 @@ def test_cli_runtime_health_gate_rejects_corpus_tuning_without_corpus(
     registry = tmp_path / "runtime_registry.json"
     registry.write_text('{"version":1,"baselines":[]}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1608,9 +1609,9 @@ def test_cli_runtime_health_gate_rejects_corpus_tuning_without_corpus(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1653,7 +1654,7 @@ def test_cli_runtime_health_gate_fail_on_quality_regression_from_corpus_exits_2(
     baseline.write_text('{"cosine_drift":0.003,"topk_overlap":0.99}')
     corpus.write_text("{}")
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1662,9 +1663,9 @@ def test_cli_runtime_health_gate_fail_on_quality_regression_from_corpus_exits_2(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1679,7 +1680,7 @@ def test_cli_runtime_health_gate_fail_on_quality_regression_from_corpus_exits_2(
         ),
     )
     monkeypatch.setattr(
-        cli_module,
+        cli_runtime_module,
         "_build_runtime_quality_metrics",
         lambda **kwargs: {"cosine_drift": 0.02, "topk_overlap": 0.90},
     )
@@ -1716,7 +1717,7 @@ def test_cli_runtime_health_gate_fail_on_quality_regression_from_metrics_exits_2
     baseline.write_text('{"cosine_drift":0.003,"topk_overlap":0.99}')
     current.write_text('{"cosine_drift":0.02,"topk_overlap":0.90}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1725,9 +1726,9 @@ def test_cli_runtime_health_gate_fail_on_quality_regression_from_metrics_exits_2
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1775,7 +1776,7 @@ def test_cli_runtime_health_gate_fail_on_regression_quality_clean_exits_0(
     baseline.write_text('{"cosine_drift":0.003,"topk_overlap":0.99}')
     current.write_text('{"cosine_drift":0.004,"topk_overlap":0.98}')
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1784,9 +1785,9 @@ def test_cli_runtime_health_gate_fail_on_regression_quality_clean_exits_0(
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1834,7 +1835,7 @@ def test_cli_runtime_health_gate_fail_on_regression_quality_clean_from_corpus_ex
     baseline.write_text('{"cosine_drift":0.003,"topk_overlap":0.99}')
     corpus.write_text("{}")
 
-    monkeypatch.setattr(cli_module, "_get_db_from_options", lambda *args: object())
+    monkeypatch.setattr(cli_runtime_module, "_get_db_from_options", lambda *args: object())
 
     class FakePipeline:
         def __init__(self, db: object, config_path: str):
@@ -1843,9 +1844,9 @@ def test_cli_runtime_health_gate_fail_on_regression_quality_clean_from_corpus_ex
         def get_embedding_runtime_health(self, startup_mode=None):
             return {"enabled": True, "runtime": "pytorch"}
 
-    monkeypatch.setattr(cli_module, "ConfigurableERPipeline", FakePipeline)
+    monkeypatch.setattr(cli_runtime_module, "ConfigurableERPipeline", FakePipeline)
     monkeypatch.setattr(
-        cli_module.RuntimeProfileRegistry,
+        cli_runtime_module.RuntimeProfileRegistry,
         "compare_snapshot",
         staticmethod(
             lambda **kwargs: {
@@ -1860,7 +1861,7 @@ def test_cli_runtime_health_gate_fail_on_regression_quality_clean_from_corpus_ex
         ),
     )
     monkeypatch.setattr(
-        cli_module,
+        cli_runtime_module,
         "_build_runtime_quality_metrics",
         lambda **kwargs: {"cosine_drift": 0.004, "topk_overlap": 0.98},
     )
@@ -1896,7 +1897,7 @@ def test_cli_runtime_quality_compare_writes_report_artifacts(
     out_dir = tmp_path / "quality_reports"
 
     monkeypatch.setattr(
-        cli_module.RuntimeCompareReportService,
+        cli_runtime_module.RuntimeCompareReportService,
         "export_report",
         staticmethod(
             lambda comparison, output_dir, filename_prefix: {
@@ -1940,12 +1941,12 @@ def test_cli_runtime_activation_summary_writes_outputs(
         "checklist": {"all_runtime_env_found": True},
     }
     monkeypatch.setattr(
-        cli_module.RuntimeActivationEvidenceService,
+        cli_runtime_module.RuntimeActivationEvidenceService,
         "summarize",
         staticmethod(lambda artifacts_root: expected_summary),
     )
     monkeypatch.setattr(
-        cli_module.RuntimeActivationEvidenceService,
+        cli_runtime_module.RuntimeActivationEvidenceService,
         "to_markdown",
         staticmethod(lambda summary: "## Runtime Matrix Activation Evidence"),
     )
@@ -1977,7 +1978,7 @@ def test_cli_runtime_activation_summary_exits_1_on_service_error(
     runner: CliRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        cli_module.RuntimeActivationEvidenceService,
+        cli_runtime_module.RuntimeActivationEvidenceService,
         "summarize",
         staticmethod(lambda artifacts_root: (_ for _ in ()).throw(RuntimeError("boom"))),
     )
