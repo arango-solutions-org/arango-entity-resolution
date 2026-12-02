@@ -1,8 +1,8 @@
 # State-of-the-Art and Competitive Scorecard
 
-**Evaluated:** December 1, 2026  
-**Release baseline:** `v3.10.2`  
-**Overall competitive score:** **6.3/10 — differentiated mid-tier contender**
+**Evaluated:** December 2, 2026  
+**Release baseline:** `v3.12.1`  
+**Overall competitive score:** **6.4/10 — differentiated mid-tier contender**
 
 The project now has one of the broadest **open, graph-native ER toolkits** rather
 than merely hosting a generic matcher in a graph database. Its overall score is
@@ -11,6 +11,26 @@ behavior: Splink remains ahead in probabilistic *tooling* — interactive model
 diagnostics and proven scale — though the modeling itself is now near parity;
 Zingg leads in learned blocking and active learning; and Senzing/AWS/commercial
 MDM platforms lead in entity-centric operation, scale, and governance.
+
+Re-evaluated at 3.12.1 on December 2. Graph-context matching moves up one
+point, from 5 to 6, and the total from 6.3 to 6.4. Graph evidence is no longer
+one undirected union over every edge collection, compared by document id and
+reaching only the Fellegi-Sunter scorer:
+- each relation is scored on its own, with a direction, a weight, and edge and
+  vertex filters;
+- neighbours can be compared by an attribute such as `uri`;
+- either scorer can use the result;
+- a relation with no evidence on either side counts as unknown, not as a
+  disagreement.
+
+This was built for a consumer resolving ontology classes and proven on a real
+database. It stays below 7: no benchmark shows that it improves matching quality.
+
+Every other capability holds:
+- **Blocking** gains multi-strategy runs from config and filters that hold on
+  both sides of every pair, but it was already scored as the breadth leader.
+- **Field comparison** gains `exact`, `cosine`, match-only fields and Unicode
+  normalisation. None has been benchmarked.
 
 Re-evaluated at 3.10.2 on December 1 with every score held. That release changed
 dependencies and the reported version, neither of which this scorecard grades;
@@ -26,7 +46,7 @@ roadmap intent.
 | Capability | Weight | Score | Position | Assessment |
 |---|---:|---:|---|---|
 | Probabilistic modeling / EM / TF | 9% | **8** | Near parity with Splink on modeling | Binary and categorical multi-level EM, posterior scoring, null semantics, TF adjustment, config-hashed persistence, bands inferred from the score distribution, an explicit and recorded reference population for `u`, and degenerate-fit detection on both estimation paths are shipped and benchmarked. FS loses to weighted scoring on text and wins on structured records via comparison levels — the binary model collapses there and is now flagged as unfit. FS's measured advantage is calibration: it holds at the shipped threshold where the weighted score does not. Splink still leads on interactive diagnostics and proven scale |
-| Blocking breadth and ANN | 8% | **8** | Leader in breadth | Nine exported strategies include native vector ANN and graph embeddings; six are selectable from pipeline config and four are library-only, now stated as such. Hybrid blocking no longer uses near-exact PHRASE retrieval. Rules are not learned |
+| Blocking breadth and ANN | 8% | **8** | Leader in breadth | Nine exported strategies include native vector ANN and graph embeddings; six are selectable from pipeline config and four are library-only, now stated as such. Since 3.12.0 the pipeline's strategies can be combined in one run, and every strategy applies filters to both sides of a pair. Hybrid blocking no longer uses near-exact PHRASE retrieval. Rules are not learned |
 | Active learning | 5% | **5** | Behind Zingg | Verdicts mutate edges/clusters and tune LLM thresholds, but there is no uncertainty-sampled iterative matcher or blocker training loop |
 | Threshold tuning | 6% | **7** | Partial parity | Supervised selection and guarded unsupervised selection are wired, and comparison bands are placed automatically per field by trough detection, matching label-tuned placement without labels; the UI still lacks a labelled precision/recall/F1 operating curve, and selection correctly declines on unimodal product scores |
 | Cluster QA and repair | 6% | **6** | Partial parity | B-cubed, coherence/bridge analysis, suspect clusters, and repair operations exist; the graph-metric and policy suite is narrower than leaders |
@@ -34,7 +54,7 @@ roadmap intent.
 | Explainability | 5% | **6** | Partial parity | FS waterfall, field evidence, TF effects, and optional graph evidence exist; explanations are not uniformly tied to the production scorer and structured why-not/history is incomplete |
 | Incremental resolution | 6% | **6** | Partial parity | Resolve-and-commit and sequence-neutral maintenance are shipped; blocking is narrower than the batch stack and update-driven cluster retraction is open |
 | Entity-centric resolution / golden records | 7% | **5** | Behind Senzing/Quantexa | Survivorship and persistent golden records are useful, but the resolution model remains fundamentally record-pairwise |
-| Graph-context / collective matching | 7% | **5** | OSS niche leader | Shared-neighbor/path evidence and collective fixpoint resolution are wired but opt-in and not proven at Senzing-class maturity or scale |
+| Graph-context / collective matching | 7% | **6** | OSS niche leader | Shared-neighbor/path evidence and collective fixpoint resolution are wired but opt-in and not proven at Senzing-class maturity or scale. Up one on December 2: per-relation evidence (direction, weight, edge and vertex filters) is scored relation by relation and combined by weight. Neighbours can be compared by an attribute rather than by document id. Either scorer can use the evidence, and a relation without evidence on either side is unknown rather than a disagreement. Proven on a real two-import ontology fixture. No benchmark yet shows a quality gain |
 | Graph embeddings | 4% | **4** | Prototype | Graph-embedding blocking exists, but the current DeepWalk/count-SVD implementation is bounded and not a production GraphSAGE/GNN path |
 | Enterprise clustering | 6% | **7** | Near parity architecture | GAE WCC plus multiple local backends and automatic selection are strong; default clustering remains WCC-centric |
 | LLM matcher tier | 5% | **7** | Partial parity, now measured | Uncertain-band verification, retries, budgets, and provider abstraction exist and are benchmarked: a competent frontier model is worth +0.25 accuracy on the ambiguous band for ~$4 per dataset, and the cheap tier equals the expensive one. The shipped 0.55–0.80 band still holds only 8.5% of errors; the provider docs now say the local model does not work here. The pipeline previously dropped the structured `llm:` config block and could not enable masking; both are now wired. Precision is the weak side — every model over-merges. Held on November 19: the table is now artifact-backed (600 per-pair verdicts, reproduced within 0.005), and the cost budget actually works. Until 780628d the verifier recorded $0 for any model litellm cannot price, including both measured hosted models, so the "budgets" this cell credited were inert for them; cost now comes from the provider's reported charge and an unpriced call stops a budgeted run. Held on December 1: since 1c32d91 a band can be measured and derived from labelled errors (`learning.review_band`), and a run on the unset default reports it as unmeasured. The default is unchanged and no derived band has been benchmarked, so the band remains the gap |
@@ -42,7 +62,7 @@ roadmap intent.
 | Benchmarks and regression evidence | 6% | **8** | Strong | Two public dataset families covering both task shapes, machine-readable artifacts, B-cubed, quality floors, an oracle-bounded LLM tier, and published negative results. The FEBRL and review-band tables are committed artifacts that reproduce to every digit (seeded training) and are test-checked against the docs; a table once had five of nine rows wrong, and a retraction note names the withdrawn figures. Held at 8. The LLM-judge table, one of the two reasons, is now artifact-backed and test-checked (November 16 re-run); the other remains: two Leipzig tables predate seeding. Also against it this cycle: BENCHMARKS quoted ~17 and ~19 minutes for the same run (the artifact says 1,160 s), corrected November 19 |
 | Candidate-generation scale | 10% | **6** | Behind | BM25 executes in adaptive chunks sized to a wall-clock budget, verified at 66,879 records against the default client timeout it previously exceeded, with a streaming `iter_candidates()` path available; the batch path still materializes pairs client-side, and nothing above ~67k is evidenced against Splink's 100M+ Spark/Athena claims |
 
-**Weighted total:** 6.3/10, normalized across 102% of stated weights.
+**Weighted total:** 6.4/10 (6.373), normalized across 102% of stated weights.
 
 ## Competitive position by product
 
