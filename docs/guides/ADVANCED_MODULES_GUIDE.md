@@ -66,7 +66,7 @@ from entity_resolution import (
 )
 
 collect = CollectBlockingStrategy(db, "companies", blocking_fields=["phone", "state"])
-bm25 = BM25BlockingStrategy(db, "companies", search_field="name", view_name="companies_view")
+bm25 = BM25BlockingStrategy(db, "companies", search_field="name", search_view="companies_view")
 vector = VectorBlockingStrategy(db, "companies", field="name")
 
 orchestrator = MultiStrategyOrchestrator(
@@ -89,7 +89,7 @@ config = {
     "deduplicate": True,
     "strategies": [
         {"type": "collect", "collection": "companies", "blocking_fields": ["phone", "state"]},
-        {"type": "bm25", "collection": "companies", "search_field": "name", "view_name": "companies_view"},
+        {"type": "bm25", "collection": "companies", "search_field": "name", "search_view": "companies_view"},
     ],
 }
 orchestrator = MultiStrategyOrchestrator.from_config(db, config)
