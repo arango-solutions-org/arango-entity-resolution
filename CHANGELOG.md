@@ -9,19 +9,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `HybridBlockingStrategy` ignored `equals`, `in` and `not_equal` filters,
-  applied filters only to the source side of each pair, and read
+- `HybridBlockingStrategy` had its own filter builder that honoured only
+  `not_null` and `min_length`, only on fields in `search_fields`, and only on
+  the source record of each pair. It ignored `equals`, `in` and `not_equal`
+  on every field, `max_length`, `contains` and `regex` on every field, and
+  any operator on a field outside `search_fields`; it also read
   `min_length: N` as "longer than N". A scope filter such as
   `{"account_id": {"equals": ...}}` was silently dropped, so candidate pairs
   could cross it. It now uses the shared filter builder, like BM25 blocking:
   every operator applies to both records of a pair, and `min_length` means
-  "at least".
+  "at least" (`min_length: 0` now keeps empty values). Callers that pass such
+  filters will get fewer candidate pairs.
 - `CrossCollectionMatchingService` silently ignored the `in`, `max_length`,
   `contains` and `regex` custom filters, and any unknown operator. It now
-  uses the shared filter builder, and `configure_matching` raises
-  `ValueError` for an unknown operator or a filter that is not a mapping.
-  Filter bind-variable names change from `_filter_s_0_eq` style to
+  uses the shared filter builder. `configure_matching` now raises
+  `ValueError` for:
+  - an unknown operator;
+  - a filter that is not a mapping;
+  - a `min_length` or `max_length` that is not a non-negative integer
+    (`"3"`, `3.0` and `True` were coerced before);
+  - an `in` value that is not a list.
+
+  This also applies to the MCP `retrieval.target_filter` option. Filter
+  bind-variable names change from `_filter_s_0_eq` style to
   `_filter_s_<field>_equals` style.
+- `CrossCollectionMatchingService` ignored target filters on the BM25 path
+  (the default when a search view is set): the bind variables were built but
+  the conditions were never added. They now apply after the `SEARCH` clause,
+  as on the Levenshtein path.
+- The shared filter builder gave two fields whose names normalise alike
+  (`addr.state` and `addr_state`) the same bind-variable name, so the later
+  value overwrote the earlier one. A colliding name now gets a numeric
+  suffix; other names are unchanged.
 
 ### Removed
 
@@ -34,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SimilarityService` and `ClusteringService`: private methods that nothing
   called, three of which called a helper removed in 2.0. Public methods are
   unchanged.
+- `PERFORMANCE_LIMITS`, `FOXX_CONFIG` and the module-level
+  `get_foxx_service_url` in `entity_resolution.utils.constants` (also
+  reachable as `entity_resolution.utils.*`). Nothing used them.
+  `Config.get_foxx_service_url` is unchanged.
 
 ## [3.12.3] - 2026-12-02
 
