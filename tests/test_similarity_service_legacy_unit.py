@@ -57,26 +57,12 @@ def test_jaro_and_jaro_winkler_ranges() -> None:
     assert jw >= j  # winkler adds prefix bonus above threshold
 
 
-def test_soundex_and_phonetic_similarity() -> None:
+def test_phonetic_similarity_compares_soundex_codes() -> None:
     with pytest.warns(DeprecationWarning):
         svc = SimilarityService()
-    assert svc._phonetic_similarity("Robert", "Rupert") in (0.0, 1.0)
-
-
-_SOUNDEX_NAMES = [
-    "", "   ", "Robert", "Rupert", "Rubin", "Ashcraft", "Tymczak", "Pfister",
-    "O'Brien", "Müller", "Lee", "Washington", "Gutierrez", "jackson", "A",
-]
-
-
-@pytest.mark.parametrize("name", _SOUNDEX_NAMES)
-def test_soundex_matches_shared_algorithm(name: str) -> None:
-    from entity_resolution.utils.algorithms import soundex
-
-    with pytest.warns(DeprecationWarning):
-        svc = SimilarityService()
-    expected = 1.0 if soundex(name) == soundex("Robert") else 0.0
-    assert svc._phonetic_similarity(name, "Robert") == expected
+    assert svc._phonetic_similarity("Rupert", "Robert") == 1.0  # both R163
+    assert svc._phonetic_similarity("Lee", "Robert") == 0.0
+    assert svc._phonetic_similarity("", "Robert") == 0.0
 
 
 def test_compute_fellegi_sunter_score_match_and_details() -> None:

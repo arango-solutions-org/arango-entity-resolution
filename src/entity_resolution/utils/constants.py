@@ -106,23 +106,6 @@ PHASE3_NODE_EMBEDDING_LIMITS = {
     'warn_nodes_threshold': 5000,
 }
 
-# Performance Limits
-PERFORMANCE_LIMITS = {
-    'max_records_per_batch': 1000,
-    'max_pairs_per_batch': 50,
-    'max_candidates_per_record': 20,
-    'timeout_seconds': 30,
-    'max_memory_mb': 512
-}
-
-# Foxx Service Configuration
-FOXX_CONFIG = {
-    'service_mount': '/entity-resolution',
-    'timeout_seconds': 30,
-    'retry_attempts': 3,
-    'retry_delay_seconds': 1
-}
-
 # API Endpoints
 API_ENDPOINTS = {
     'health': 'health',
@@ -310,14 +293,6 @@ def get_database_url(host: str = None, port: int = None) -> str:
     h = host or DEFAULT_DATABASE_CONFIG['host']
     p = port or DEFAULT_DATABASE_CONFIG['port']
     return f"http://{h}:{p}"
-
-def get_foxx_service_url(host: str = None, port: int = None, 
-                        database: str = None, mount: str = None) -> str:
-    """Get formatted Foxx service URL"""
-    base_url = get_database_url(host, port)
-    db = database or DEFAULT_DATABASE_CONFIG['database']
-    service_mount = mount or FOXX_CONFIG['service_mount']
-    return f"{base_url}/_db/{db}{service_mount}"
 
 def get_business_impact_estimate(customer_count: int, duplicate_rate: float, 
                                marketing_budget: int) -> Dict[str, float]:
