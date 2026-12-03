@@ -16,12 +16,7 @@ from abc import ABC, abstractmethod
 from ..utils.config import Config, get_config
 from ..utils.logging import get_logger
 from ..utils.database import DatabaseMixin
-from ..utils.constants import (
-    FOXX_CONFIG, 
-    ERROR_MESSAGES, 
-    SUCCESS_MESSAGES,
-    PERFORMANCE_LIMITS
-)
+from ..utils.constants import ERROR_MESSAGES, SUCCESS_MESSAGES
 
 # Re-export for convenience
 __all__ = ['BaseEntityResolutionService', 'Config']

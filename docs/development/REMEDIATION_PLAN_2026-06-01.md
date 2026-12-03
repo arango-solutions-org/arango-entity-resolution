@@ -133,8 +133,9 @@ Sequencing: 3A -> 3B -> 3D -> 3C. PRs: 3-4.
 
 ### 4B. Config-driven normalization
 
-- Replace hardcoded field-name branches in utils/algorithms.py:164-227 with a config-driven
-  transformer registry (reuse the existing v3 field-transformer mechanism).
+- ~~Replace hardcoded field-name branches in utils/algorithms.py:164-227 with a config-driven
+  transformer registry (reuse the existing v3 field-transformer mechanism).~~ — resolved
+  2026-12-03: nothing called those helpers, so they were removed rather than reworked.
 
 ### 4C. Genericize defaults
 

@@ -14,7 +14,6 @@ Handles graph-based entity clustering using:
 """
 
 import warnings
-import requests
 from typing import Dict, List, Any, Optional, Set, Tuple
 from collections import defaultdict
 from .base_service import BaseEntityResolutionService, Config
@@ -27,9 +26,7 @@ class ClusteringService(BaseEntityResolutionService):
     [WARN]?  DEPRECATED: Use WCCClusteringService instead.
     This service will be removed in v3.0.
     
-    Can work in two modes:
-    1. Foxx service mode: Uses ArangoDB native graph algorithms
-    2. Python mode: Fallback implementation with NetworkX-style clustering
+    Clusters in Python with a depth-first connected-components search.
     """
     
     def __init__(self, config: Optional[Config] = None):
@@ -44,14 +41,6 @@ class ClusteringService(BaseEntityResolutionService):
         
     def _get_service_name(self) -> str:
         return "clustering"
-    
-    def _test_service_endpoints(self) -> bool:
-        """Test if clustering Foxx endpoints are available"""
-        try:
-            result = self._make_foxx_request("clustering/wcc", method="GET")
-            return result.get("success", False) or "error" not in result or "404" not in str(result.get("error", ""))
-        except Exception:
-            return False
     
     def build_similarity_graph(self, scored_pairs: List[Dict[str, Any]],
                               threshold: Optional[float] = None,
@@ -105,36 +94,6 @@ class ClusteringService(BaseEntityResolutionService):
         # v2.0: Python-only implementation
         return self._validate_via_python(clusters)
     
-    def _build_graph_via_foxx(self, scored_pairs: List[Dict[str, Any]],
-                             threshold: float, edge_collection: str) -> Dict[str, Any]:
-        """Build similarity graph via Foxx service"""
-        try:
-            url = self.config.get_foxx_service_url("clustering/build-graph")
-            
-            payload = {
-                "scoredPairs": scored_pairs,
-                "threshold": threshold,
-                "edgeCollection": edge_collection
-            }
-            
-            response = requests.post(
-                url,
-                auth=self.config.get_auth_tuple(),
-                json=payload,
-                timeout=self.config.er.foxx_timeout
-            )
-            
-            if response.status_code == 200:
-                result = response.json()
-                self.logger.info(f"Built similarity graph: {result.get('results', {}).get('created_count', 0)} edges created")
-                return result
-            else:
-                return {"success": False, "error": f"Foxx service returned {response.status_code}"}
-                
-        except Exception as e:
-            self.logger.error(f"Foxx graph building failed: {e}")
-            return {"success": False, "error": str(e)}
-    
     def _build_graph_via_python(self, scored_pairs: List[Dict[str, Any]],
                                threshold: float, edge_collection: str) -> Dict[str, Any]:
         """Build similarity graph via Python implementation"""
@@ -184,46 +143,6 @@ class ClusteringService(BaseEntityResolutionService):
             
         except Exception as e:
             self.logger.error(f"Python graph building failed: {e}")
-            return {"success": False, "error": str(e)}
-    
-    def _cluster_via_foxx(self, scored_pairs: List[Dict[str, Any]],
-                         min_similarity: float, max_cluster_size: int) -> Dict[str, Any]:
-        """Perform clustering via Foxx service"""
-        try:
-            # First build the graph
-            graph_result = self._build_graph_via_foxx(
-                scored_pairs, min_similarity, self.config.er.edge_collection)
-            
-            if not graph_result.get("success"):
-                return {"success": False, "error": "Failed to build similarity graph"}
-            
-            # Then perform WCC clustering
-            url = self.config.get_foxx_service_url("clustering/wcc")
-            
-            payload = {
-                "edgeCollection": self.config.er.edge_collection,
-                "minSimilarity": min_similarity,
-                "maxClusterSize": max_cluster_size,
-                "outputCollection": self.config.er.cluster_collection
-            }
-            
-            response = requests.post(
-                url,
-                auth=self.config.get_auth_tuple(),
-                json=payload,
-                timeout=self.config.er.foxx_timeout
-            )
-            
-            if response.status_code == 200:
-                result = response.json()
-                clusters = result.get("clusters", [])
-                self.logger.info(f"WCC clustering completed: {len(clusters)} clusters found")
-                return result
-            else:
-                return {"success": False, "error": f"Foxx service returned {response.status_code}"}
-                
-        except Exception as e:
-            self.logger.error(f"Foxx clustering failed: {e}")
             return {"success": False, "error": str(e)}
     
     def _cluster_via_python(self, scored_pairs: List[Dict[str, Any]],
@@ -356,32 +275,6 @@ class ClusteringService(BaseEntityResolutionService):
         quality_score = (size_factor * 0.3 + density_factor * 0.4 + similarity_factor * 0.3)
         
         return min(quality_score, 1.0)
-    
-    def _validate_via_foxx(self, clusters: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Validate clusters via Foxx service"""
-        try:
-            url = self.config.get_foxx_service_url("clustering/validate")
-            
-            payload = {
-                "clusters": clusters,
-                "qualityThresholds": self._get_quality_thresholds()
-            }
-            
-            response = requests.post(
-                url,
-                auth=self.config.get_auth_tuple(),
-                json=payload,
-                timeout=self.config.er.foxx_timeout
-            )
-            
-            if response.status_code == 200:
-                return response.json()
-            else:
-                return {"success": False, "error": f"Foxx service returned {response.status_code}"}
-                
-        except Exception as e:
-            self.logger.error(f"Foxx cluster validation failed: {e}")
-            return {"success": False, "error": str(e)}
     
     def _validate_via_python(self, clusters: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Validate clusters via Python implementation"""

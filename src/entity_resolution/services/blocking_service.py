@@ -13,7 +13,6 @@ This service provides:
 """
 
 import warnings
-import requests
 from typing import Dict, List, Any, Optional
 from .base_service import BaseEntityResolutionService, Config
 from ..utils.algorithms import soundex
@@ -78,46 +77,6 @@ class BlockingService(BaseEntityResolutionService):
         
         # v2.0: Python-only implementation
         return self._generate_candidates_via_python(collection, target_record_id, strategies, limit)
-    
-    def _setup_via_foxx(self, collections: List[str]) -> Dict[str, Any]:
-        """Set up analyzers and views via Foxx service"""
-        try:
-            # Create analyzers
-            analyzers_url = self.config.get_foxx_service_url("setup/analyzers")
-            analyzer_response = requests.post(
-                analyzers_url,
-                auth=self.config.get_auth_tuple(),
-                json={},
-                timeout=self.config.er.foxx_timeout
-            )
-            
-            if analyzer_response.status_code != 200:
-                return {"success": False, "error": "Failed to create analyzers via Foxx service"}
-            
-            # Create views
-            views_url = self.config.get_foxx_service_url("setup/views")
-            views_response = requests.post(
-                views_url,
-                auth=self.config.get_auth_tuple(),
-                json={"collections": collections},
-                timeout=self.config.er.foxx_timeout
-            )
-            
-            if views_response.status_code != 200:
-                return {"success": False, "error": "Failed to create views via Foxx service"}
-            
-            self.logger.info("Setup completed via Foxx services")
-            
-            return {
-                "success": True,
-                "method": "foxx",
-                "analyzers": analyzer_response.json(),
-                "views": views_response.json()
-            }
-            
-        except Exception as e:
-            self.logger.error(f"Foxx setup failed: {e}")
-            return {"success": False, "error": str(e)}
     
     def _setup_via_python(self, collections: List[str]) -> Dict[str, Any]:
         """Set up analyzers and views via Python (fallback)"""
@@ -254,37 +213,6 @@ class BlockingService(BaseEntityResolutionService):
                 {"field": "last_name", "direction": "asc"}
             ]
         }
-    
-    def _generate_candidates_via_foxx(self, collection: str, target_record_id: str,
-                                    strategies: List[str], limit: int) -> Dict[str, Any]:
-        """Generate candidates via Foxx service"""
-        try:
-            url = self.config.get_foxx_service_url("blocking/candidates")
-            
-            payload = {
-                "collection": collection,
-                "targetDocId": target_record_id,
-                "strategies": strategies,
-                "limit": limit
-            }
-            
-            response = requests.post(
-                url,
-                auth=self.config.get_auth_tuple(),
-                json=payload,
-                timeout=self.config.er.foxx_timeout
-            )
-            
-            if response.status_code == 200:
-                result = response.json()
-                self.logger.debug(f"Generated {len(result.get('candidates', []))} candidates via Foxx")
-                return result
-            else:
-                return {"success": False, "error": f"Foxx service returned {response.status_code}"}
-                
-        except Exception as e:
-            self.logger.error(f"Foxx candidate generation failed: {e}")
-            return {"success": False, "error": str(e)}
     
     def _generate_candidates_via_python(self, collection: str, target_record_id: str,
                                       strategies: List[str], limit: int) -> Dict[str, Any]:
@@ -597,26 +525,6 @@ class BlockingService(BaseEntityResolutionService):
         """Get blocking performance statistics"""
         # v2.0: Python-only implementation
         return self._get_stats_via_python(collection)
-    
-    def _get_stats_via_foxx(self, collection: str) -> Dict[str, Any]:
-        """Get stats via Foxx service"""
-        try:
-            url = self.config.get_foxx_service_url(f"blocking/stats/{collection}")
-            
-            response = requests.get(
-                url,
-                auth=self.config.get_auth_tuple(),
-                timeout=self.config.er.foxx_timeout
-            )
-            
-            if response.status_code == 200:
-                return response.json()
-            else:
-                return {"success": False, "error": f"Foxx service returned {response.status_code}"}
-                
-        except Exception as e:
-            self.logger.error(f"Failed to get Foxx stats: {e}")
-            return {"success": False, "error": str(e)}
     
     def _get_stats_via_python(self, collection: str) -> Dict[str, Any]:
         """Get stats via Python implementation"""
