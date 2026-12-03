@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `HybridBlockingStrategy` ignored `equals`, `in` and `not_equal` filters,
+  applied filters only to the source side of each pair, and read
+  `min_length: N` as "longer than N". A scope filter such as
+  `{"account_id": {"equals": ...}}` was silently dropped, so candidate pairs
+  could cross it. It now uses the shared filter builder, like BM25 blocking:
+  every operator applies to both records of a pair, and `min_length` means
+  "at least".
+- `CrossCollectionMatchingService` silently ignored the `in`, `max_length`,
+  `contains` and `regex` custom filters, and any unknown operator. It now
+  uses the shared filter builder, and `configure_matching` raises
+  `ValueError` for an unknown operator or a filter that is not a mapping.
+  Filter bind-variable names change from `_filter_s_0_eq` style to
+  `_filter_s_<field>_equals` style.
+
+### Removed
+
+- Unused helpers in `entity_resolution.utils.algorithms`: `validate_email`,
+  `validate_phone`, `validate_zip_code`, `validate_state`,
+  `get_default_validation_rules`, `normalize_field_value` and
+  `extract_field_features`. Nothing in the library called them and they were
+  not exported; `soundex` stays.
+- The Foxx code paths left in the deprecated `BlockingService`,
+  `SimilarityService` and `ClusteringService`: private methods that nothing
+  called, three of which called a helper removed in 2.0. Public methods are
+  unchanged.
+
 ## [3.12.3] - 2026-12-02
 
 A packaging and documentation release. It changes no code.
