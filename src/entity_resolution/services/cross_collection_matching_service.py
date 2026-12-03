@@ -25,7 +25,7 @@ import warnings
 from datetime import datetime
 import logging
 
-from ..utils.aql_builders import declared_bind_vars
+from ..utils.aql_builders import build_aql_filter_conditions, declared_bind_vars, validate_field_filters
 from ..utils.validation import validate_collection_name, validate_view_name, validate_field_name
 
 
@@ -211,6 +211,8 @@ class CrossCollectionMatchingService:
             validate_field_name(logical_field, allow_nested=False)
         for logical_field in self.blocking_fields:
             validate_field_name(logical_field, allow_nested=False)
+        for scope_filters in self.custom_filters.values():
+            validate_field_filters(scope_filters)
 
         # Validate configuration
         if set(source_fields.keys()) != set(target_fields.keys()):
@@ -637,41 +639,9 @@ class CrossCollectionMatchingService:
         self, var_name: str, filters: Dict[str, Any]
     ) -> tuple[List[str], Dict[str, Any]]:
         """Build safe AQL filter conditions and their value bind variables."""
-        conditions: List[str] = []
-        bind_vars: Dict[str, Any] = {}
+        return build_aql_filter_conditions(
+            filters, var_name=var_name, bind_var_prefix=f"_filter_{var_name}")
 
-        for field_index, (field, filter_spec) in enumerate(filters.items()):
-            if not isinstance(filter_spec, dict):
-                continue
-            
-            safe_field = validate_field_name(field, allow_nested=True)
-            field_ref = f"{var_name}.{safe_field}"
-            bind_prefix = f"_filter_{var_name}_{field_index}"
-            
-            if filter_spec.get('not_null'):
-                conditions.append(f"{field_ref} != null")
-            
-            if 'equals' in filter_spec:
-                key = f"{bind_prefix}_eq"
-                bind_vars[key] = filter_spec['equals']
-                conditions.append(f"{field_ref} == @{key}")
-            
-            if 'not_equal' in filter_spec:
-                values = filter_spec['not_equal']
-                if not isinstance(values, list):
-                    values = [values]
-                for value_index, value in enumerate(values):
-                    key = f"{bind_prefix}_ne_{value_index}"
-                    bind_vars[key] = value
-                    conditions.append(f"{field_ref} != @{key}")
-            
-            if 'min_length' in filter_spec:
-                key = f"{bind_prefix}_min_length"
-                bind_vars[key] = int(filter_spec['min_length'])
-                conditions.append(f"LENGTH({field_ref}) >= @{key}")
-        
-        return conditions, bind_vars
-    
     def _collection_bind_vars(self) -> Dict[str, Any]:
         """Build collection bind variables shared across queries."""
         bv: Dict[str, Any] = {

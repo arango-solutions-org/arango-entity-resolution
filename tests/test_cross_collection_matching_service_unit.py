@@ -102,11 +102,10 @@ def test_build_count_query_includes_edge_exclusion_and_filters() -> None:
     assert "FOR s IN @@source_collection" in q
     assert "FOR e IN @@edge_collection" in q
     assert "FILTER s.state != null" in q
-    assert "FILTER s.state == @_filter_s_0_eq" in q
-    assert svc._collection_bind_vars()["_filter_s_0_eq"] == "CA"
+    assert "FILTER s.state == @_filter_s_state_equals" in q
+    assert svc._collection_bind_vars()["_filter_s_state_equals"] == "CA"
 
 
-@pytest.mark.xfail(strict=True, reason="in/max_length/contains/regex are silently dropped")
 def test_custom_filters_honour_every_operator() -> None:
     svc = CrossCollectionMatchingService(
         db=_FakeDB(), source_collection="source", target_collection="target", edge_collection="edges",
@@ -132,7 +131,6 @@ def test_custom_filters_honour_every_operator() -> None:
     assert bv["_filter_s_company_name_regex"] == "^A"
 
 
-@pytest.mark.xfail(strict=True, reason="unknown operators are silently ignored")
 def test_custom_filters_reject_unknown_operator() -> None:
     svc = CrossCollectionMatchingService(
         db=_FakeDB(), source_collection="source", target_collection="target", edge_collection="edges",
@@ -152,8 +150,8 @@ def test_build_matching_query_levenshtein_path_includes_target_filters_and_block
     q = svc._build_matching_query(batch_size=10, offset=0, threshold=0.85, use_bm25=False, bm25_weight=0.2)
     assert "FOR s IN @@source_collection" in q
     assert "FOR t IN @@target_collection" in q
-    assert "FILTER LENGTH(t.city) >= @_filter_t_0_min_length" in q
-    assert svc._collection_bind_vars()["_filter_t_0_min_length"] == 2
+    assert "FILTER LENGTH(t.city) >= @_filter_t_city_min_length" in q
+    assert svc._collection_bind_vars()["_filter_t_city_min_length"] == 2
     assert "FILTER t.legal_name == s.company_name" in q
     assert "LEVENSHTEIN_DISTANCE" in q
 
