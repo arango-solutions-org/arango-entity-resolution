@@ -106,6 +106,46 @@ def test_build_count_query_includes_edge_exclusion_and_filters() -> None:
     assert svc._collection_bind_vars()["_filter_s_0_eq"] == "CA"
 
 
+@pytest.mark.xfail(strict=True, reason="in/max_length/contains/regex are silently dropped")
+def test_custom_filters_honour_every_operator() -> None:
+    svc = CrossCollectionMatchingService(
+        db=_FakeDB(), source_collection="source", target_collection="target", edge_collection="edges",
+    )
+    svc.configure_matching(
+        source_fields={"name": "company_name"},
+        target_fields={"name": "legal_name"},
+        field_weights={"name": 1.0},
+        custom_filters={"source": {
+            "region": {"in": ["EU", "UK"]},
+            "company_name": {"max_length": 50, "contains": "Inc", "regex": "^A"},
+        }},
+    )
+    q = svc._build_count_query()
+    assert "FILTER s.region IN @_filter_s_region_in" in q
+    assert "FILTER LENGTH(s.company_name) <= @_filter_s_company_name_max_length" in q
+    assert "FILTER CONTAINS(s.company_name, @_filter_s_company_name_contains)" in q
+    assert "FILTER REGEX_TEST(s.company_name, @_filter_s_company_name_regex)" in q
+    bv = svc._collection_bind_vars()
+    assert bv["_filter_s_region_in"] == ["EU", "UK"]
+    assert bv["_filter_s_company_name_max_length"] == 50
+    assert bv["_filter_s_company_name_contains"] == "Inc"
+    assert bv["_filter_s_company_name_regex"] == "^A"
+
+
+@pytest.mark.xfail(strict=True, reason="unknown operators are silently ignored")
+def test_custom_filters_reject_unknown_operator() -> None:
+    svc = CrossCollectionMatchingService(
+        db=_FakeDB(), source_collection="source", target_collection="target", edge_collection="edges",
+    )
+    with pytest.raises(ValueError, match="unknown filter operator"):
+        svc.configure_matching(
+            source_fields={"name": "company_name"},
+            target_fields={"name": "legal_name"},
+            field_weights={"name": 1.0},
+            custom_filters={"target": {"city": {"starts_with": "S"}}},
+        )
+
+
 def test_build_matching_query_levenshtein_path_includes_target_filters_and_blocking() -> None:
     db = _FakeDB()
     svc = _configured_service(db, search_view=None)

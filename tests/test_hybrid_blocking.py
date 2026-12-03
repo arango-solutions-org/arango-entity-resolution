@@ -231,6 +231,42 @@ class TestHybridBlockingQuery:
         assert "d1.name != null" in query
         assert "LENGTH(d1.name) > 3" in query
 
+    @pytest.mark.unit
+    @pytest.mark.xfail(strict=True, reason="Hybrid drops equals/in/not_equal and filters d1 only")
+    def test_scope_filters_apply_to_both_sides_of_each_pair(self, db):
+        """equals / in / not_equal restrict d1 and d2, with values in bind vars."""
+        strategy = _make_strategy(
+            db,
+            filters={
+                "account_id": {"equals": "acct-1"},
+                "region": {"in": ["EU"]},
+                "name": {"not_equal": "unknown"},
+            },
+        )
+        query = strategy._build_hybrid_query()
+        for side in ("d1", "d2"):
+            assert f"FILTER {side}.account_id == @filter_account_id_equals" in query
+            assert f"FILTER {side}.region IN @filter_region_in" in query
+            assert f"FILTER {side}.name != @filter_name_not_equal_0" in query
+        assert "acct-1" not in query
+
+        strategy.generate_candidates()
+        bind_vars = db.aql.execute.call_args.kwargs["bind_vars"]
+        assert bind_vars["filter_account_id_equals"] == "acct-1"
+        assert bind_vars["filter_region_in"] == ["EU"]
+        assert bind_vars["filter_name_not_equal_0"] == "unknown"
+
+    @pytest.mark.unit
+    @pytest.mark.xfail(strict=True, reason="Hybrid reads min_length as 'longer than'")
+    def test_min_length_means_at_least(self, db):
+        """min_length: 3 keeps three-character values, like every other strategy."""
+        strategy = _make_strategy(db, filters={"name": {"min_length": 3}})
+        query = strategy._build_hybrid_query()
+        assert "FILTER LENGTH(d1.name) >= @filter_name_min_length" in query
+        assert "FILTER LENGTH(d2.name) >= @filter_name_min_length" in query
+        strategy.generate_candidates()
+        assert db.aql.execute.call_args.kwargs["bind_vars"]["filter_name_min_length"] == 3
+
 
 # ---------------------------------------------------------------------------
 # Score averaging
