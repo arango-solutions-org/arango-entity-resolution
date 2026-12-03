@@ -121,6 +121,7 @@ def build_aql_filter_conditions(
     computed_field_map = computed_field_map or {}
     conditions: List[str] = []
     bind_vars: Dict[str, Any] = {}
+    used_frags: set[str] = set()
 
     for field_name, filters in (field_filters or {}).items():
         if field_ref_fn is not None:
@@ -129,7 +130,14 @@ def build_aql_filter_conditions(
             field_ref = computed_field_map[field_name]
         else:
             field_ref = f"{var_name}.{field_name}"
-        frag = f"{bind_var_prefix}_{_normalize_bind_var_fragment(field_name)}"
+        base_frag = f"{bind_var_prefix}_{_normalize_bind_var_fragment(field_name)}"
+        # Fields such as "addr.state" and "addr_state" normalise alike; number
+        # the later one so neither value overwrites the other.
+        frag, n = base_frag, 1
+        while frag in used_frags:
+            n += 1
+            frag = f"{base_frag}_{n}"
+        used_frags.add(frag)
 
         if filters.get("not_null"):
             conditions.append(f"{field_ref} != null")
