@@ -39,3 +39,21 @@ def test_build_aql_filter_conditions_supports_computed_field_map() -> None:
     assert "_computed_zip5 == @filter_zip5_equals" in conditions
     assert bind_vars["filter_zip5_equals"] == "12345"
 
+
+
+def test_fields_whose_bind_names_collide_keep_their_own_values() -> None:
+    conditions, bind_vars = build_aql_filter_conditions(
+        {"addr.state": {"equals": "CA"}, "addr_state": {"equals": "NY"}, "city": {"equals": "SF"}},
+        var_name="s",
+        bind_var_prefix="_filter_s",
+    )
+    assert conditions == [
+        "s.addr.state == @_filter_s_addr_state_equals",
+        "s.addr_state == @_filter_s_addr_state_2_equals",
+        "s.city == @_filter_s_city_equals",
+    ]
+    assert bind_vars == {
+        "_filter_s_addr_state_equals": "CA",
+        "_filter_s_addr_state_2_equals": "NY",
+        "_filter_s_city_equals": "SF",
+    }
