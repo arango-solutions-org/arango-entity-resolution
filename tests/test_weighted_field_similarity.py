@@ -300,6 +300,23 @@ class TestWeightedFieldSimilarity:
 
         assert similarity.compute(doc1, doc2) == 1.0
 
+    def test_state_code_transformer_covers_every_state_spelling(self):
+        """Every state name and code, in any case and with punctuation, maps to its code."""
+        from entity_resolution.etl.normalizers import AddressNormalizer
+
+        similarity = WeightedFieldSimilarity(
+            field_weights={'state': 1.0},
+            algorithm='jaro_winkler',
+            field_transformers={'state': ['state_code']},
+        )
+        assert len(AddressNormalizer.STATE_LOOKUP) == 102
+        for spelling, code in AddressNormalizer.STATE_LOOKUP.items():
+            for variant in (spelling, spelling.lower(), spelling.title() + '.', '  ' + spelling + '  '):
+                assert similarity._normalize_state_code(variant) == code, variant
+        assert similarity._normalize_state_code('District  of   Columbia') == 'DC'
+        assert similarity._normalize_state_code('Ontario') == 'ONTARIO'
+        assert similarity._normalize_state_code('') == ''
+
     def test_field_transformer_street_suffix_matches_common_variants(self):
         """Test street suffix normalization."""
         similarity = WeightedFieldSimilarity(
