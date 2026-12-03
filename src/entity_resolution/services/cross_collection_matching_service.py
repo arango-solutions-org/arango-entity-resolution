@@ -502,6 +502,14 @@ class CrossCollectionMatchingService:
         
         if blocking_conditions:
             lines.append("                " + "\n                AND ".join(blocking_conditions))
+
+        # Target filters, as in the Levenshtein path; applied after SEARCH.
+        if 'target' in self.custom_filters:
+            conditions, _ = self._build_filter_conditions(
+                't', self.custom_filters['target']
+            )
+            for condition in conditions:
+                lines.append(f"            FILTER {condition}")
         
         # BM25 scoring
         lines.append("            LET bm25_score = BM25(t)")

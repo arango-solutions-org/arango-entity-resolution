@@ -3,6 +3,7 @@ import re
 import pytest
 
 from entity_resolution.services.cross_collection_matching_service import CrossCollectionMatchingService
+from entity_resolution.utils.aql_builders import declared_bind_vars
 
 
 class _FakeAQL:
@@ -104,6 +105,17 @@ def test_build_count_query_includes_edge_exclusion_and_filters() -> None:
     assert "FILTER s.state != null" in q
     assert "FILTER s.state == @_filter_s_state_equals" in q
     assert svc._collection_bind_vars()["_filter_s_state_equals"] == "CA"
+
+
+def test_bm25_path_applies_target_filters() -> None:
+    db = _FakeDB()
+    svc = _configured_service(db, search_view="target_view")
+    q = svc._build_matching_query(batch_size=10, offset=0, threshold=0.85, use_bm25=True, bm25_weight=0.2)
+    assert "FOR t IN @@search_view" in q
+    candidates = q[q.index("FOR t IN @@search_view"):]
+    assert "FILTER LENGTH(t.city) >= @_filter_t_city_min_length" in candidates
+    bind_vars = declared_bind_vars(q, svc._build_bind_vars(threshold=0.85, batch_size=10, offset=0))
+    assert bind_vars["_filter_t_city_min_length"] == 2
 
 
 def test_custom_filters_honour_every_operator() -> None:
