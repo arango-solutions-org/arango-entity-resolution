@@ -15,10 +15,9 @@ Handles similarity computation using:
 
 import warnings
 import math
-import requests
 from typing import Dict, List, Any, Optional
 from .base_service import BaseEntityResolutionService, Config
-from ..utils.algorithms import validate_email, validate_phone, validate_zip_code, validate_state
+from ..utils.algorithms import soundex
 
 
 class SimilarityService(BaseEntityResolutionService):
@@ -28,9 +27,7 @@ class SimilarityService(BaseEntityResolutionService):
     [WARN]?  DEPRECATED: Use BatchSimilarityService instead.
     This service will be removed in v3.0.
     
-    Can work in two modes:
-    1. Foxx service mode: Uses ArangoDB native similarity functions
-    2. Python mode: Fallback implementation with Python similarity functions
+    Computes similarity in Python.
     """
     
     def __init__(self, config: Optional[Config] = None):
@@ -45,14 +42,6 @@ class SimilarityService(BaseEntityResolutionService):
         
     def _get_service_name(self) -> str:
         return "similarity"
-    
-    def _test_service_endpoints(self) -> bool:
-        """Test if similarity Foxx endpoints are available"""
-        try:
-            result = self._make_foxx_request("similarity/compute", method="GET")
-            return result.get("success", False) or "error" not in result or "404" not in str(result.get("error", ""))
-        except Exception:
-            return False
     
     def compute_similarity(self, doc_a: Dict[str, Any], doc_b: Dict[str, Any],
                           field_weights: Optional[Dict[str, Any]] = None,
@@ -235,23 +224,6 @@ class SimilarityService(BaseEntityResolutionService):
         """Get currently configured field weights (custom or default)"""
         return getattr(self, '_custom_field_weights', self.get_default_field_weights())
     
-    def _compute_via_foxx(self, doc_a: Dict[str, Any], doc_b: Dict[str, Any],
-                         field_weights: Dict[str, Any], include_details: bool) -> Dict[str, Any]:
-        """Compute similarity via Foxx service"""
-        payload = {
-            "docA": doc_a,
-            "docB": doc_b,
-            "fieldWeights": field_weights,
-            "includeDetails": include_details
-        }
-        
-        result = self._make_foxx_request("similarity/compute", method="POST", payload=payload)
-        
-        if result.get("success", True):
-            return result.get("similarity", result)
-        else:
-            return self._handle_service_error("Foxx similarity computation", Exception(result.get("error", "Unknown error")))
-    
     def _compute_via_python(self, doc_a: Dict[str, Any], doc_b: Dict[str, Any],
                            field_weights: Dict[str, Any], include_details: bool) -> Dict[str, Any]:
         """Compute similarity via Python implementation"""
@@ -318,34 +290,6 @@ class SimilarityService(BaseEntityResolutionService):
             
         except Exception as e:
             self.logger.error(f"Python similarity computation failed: {e}")
-            return {"success": False, "error": str(e)}
-    
-    def _compute_batch_via_foxx(self, pairs: List[Dict[str, Any]],
-                               field_weights: Dict[str, Any], include_details: bool) -> Dict[str, Any]:
-        """Compute batch similarity via Foxx service"""
-        try:
-            url = self.config.get_foxx_service_url("similarity/batch")
-            
-            payload = {
-                "pairs": pairs,
-                "fieldWeights": field_weights,
-                "includeDetails": include_details
-            }
-            
-            response = requests.post(
-                url,
-                auth=self.config.get_auth_tuple(),
-                json=payload,
-                timeout=self.config.er.foxx_timeout * 2  # Longer timeout for batch
-            )
-            
-            if response.status_code == 200:
-                return response.json()
-            else:
-                return {"success": False, "error": f"Foxx service returned {response.status_code}"}
-                
-        except Exception as e:
-            self.logger.error(f"Foxx batch similarity computation failed: {e}")
             return {"success": False, "error": str(e)}
     
     def _compute_batch_via_python(self, pairs: List[Dict[str, Any]],
@@ -537,50 +481,11 @@ class SimilarityService(BaseEntityResolutionService):
         if not str1 or not str2:
             return 0.0
         
-        soundex1 = self._soundex(str1)
-        soundex2 = self._soundex(str2)
+        soundex1 = soundex(str1)
+        soundex2 = soundex(str2)
         
         return 1.0 if soundex1 == soundex2 else 0.0
     
-    def _soundex(self, name: str) -> str:
-        """Generate Soundex code for a name"""
-        if not name:
-            return "0000"
-        
-        name = name.upper().strip()
-        if not name:
-            return "0000"
-        
-        # Soundex mapping
-        soundex_map = {
-            'B': '1', 'F': '1', 'P': '1', 'V': '1',
-            'C': '2', 'G': '2', 'J': '2', 'K': '2', 'Q': '2', 'S': '2', 'X': '2', 'Z': '2',
-            'D': '3', 'T': '3',
-            'L': '4',
-            'M': '5', 'N': '5',
-            'R': '6'
-        }
-        
-        # Keep first letter
-        result = name[0]
-        
-        # Process remaining characters
-        for char in name[1:]:
-            if char in soundex_map:
-                code = soundex_map[char]
-                # Don't add consecutive duplicates
-                if not result or result[-1] != code:
-                    result += code
-        
-        # Remove vowels and H, W, Y (except first letter)
-        if len(result) > 1:
-            result = result[0] + ''.join(c for c in result[1:] if c.isdigit())
-        
-        # Pad with zeros or truncate to 4 characters
-        result = (result + "000")[:4]
-        
-        return result
-
     def _score_pair(self, similarities: Dict[str, float],
                     field_weights: Dict[str, Any],
                     include_details: bool = False) -> Dict[str, Any]:

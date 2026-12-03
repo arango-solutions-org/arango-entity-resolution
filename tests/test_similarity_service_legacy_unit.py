@@ -60,8 +60,6 @@ def test_jaro_and_jaro_winkler_ranges() -> None:
 def test_soundex_and_phonetic_similarity() -> None:
     with pytest.warns(DeprecationWarning):
         svc = SimilarityService()
-    assert svc._soundex("") == "0000"
-    assert svc._soundex("Robert").startswith("R")
     assert svc._phonetic_similarity("Robert", "Rupert") in (0.0, 1.0)
 
 
