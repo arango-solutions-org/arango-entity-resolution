@@ -209,7 +209,9 @@ class HybridBlockingStrategy(BlockingStrategy):
             'levenshtein_threshold': self.levenshtein_threshold,
             'limit_per_entity': self.limit_per_entity,
             'bm25_weight': self.bm25_weight,
-            'levenshtein_weight': self.levenshtein_weight
+            'levenshtein_weight': self.levenshtein_weight,
+            # d1 and d2 share one set of filter parameters (same names, same values).
+            **self._build_filter_conditions(self.filters)[1],
         }
         
         cursor = self.db.aql.execute(query, bind_vars=bind_vars)
@@ -256,24 +258,11 @@ class HybridBlockingStrategy(BlockingStrategy):
         """
         query_parts = [f"FOR d1 IN {self.collection}"]
 
-        if self.filters:
-            for field_name, field_filters in self.filters.items():
-                if field_name in self.search_fields:
-                    if field_filters.get('not_null'):
-                        query_parts.append(f"    FILTER d1.{field_name} != null")
-                    if 'min_length' in field_filters:
-                        try:
-                            min_len = int(field_filters['min_length'])
-                        except (TypeError, ValueError) as exc:
-                            raise ValueError("filter min_length must be an integer") from exc
-                        if min_len < 0:
-                            raise ValueError("filter min_length must be non-negative")
-                        query_parts.append(f"    FILTER LENGTH(d1.{field_name}) > {min_len}")
-
-            if self.blocking_field and self.blocking_field in self.filters:
-                blocking_filters = self.filters[self.blocking_field]
-                if blocking_filters.get('not_null'):
-                    query_parts.append(f"    FILTER d1.{self.blocking_field} != null")
+        # Filters restrict both sides of every pair through the shared builder,
+        # as in BM25BlockingStrategy: d1 here, d2 inside the candidate subquery.
+        filter_conditions, _ = self._build_filter_conditions(
+            self.filters, field_ref_fn=lambda name: f"d1.{name}")
+        query_parts.extend(f"    FILTER {c}" for c in filter_conditions)
 
         primary_field = list(self.search_fields.keys())[0]
 
@@ -305,6 +294,8 @@ class HybridBlockingStrategy(BlockingStrategy):
             sub_parts.append(
                 f"            FILTER d2.{self.blocking_field} == d1.{self.blocking_field}"
             )
+        sub_parts.extend(f"            FILTER {c}" for c in self._build_filter_conditions(
+            self.filters, field_ref_fn=lambda name: f"d2.{name}")[0])
         # Self-pairs only; symmetric duplicates are collapsed by _normalize_pairs.
         sub_parts.append("            FILTER d1._key != d2._key")
 

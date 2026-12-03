@@ -247,8 +247,8 @@ def test_cross_collection_filter_values_use_bind_variables():
     bind_vars = service._collection_bind_vars()
 
     assert malicious not in query
-    assert "s.state == @_filter_s_0_eq" in query
-    assert bind_vars["_filter_s_0_eq"] == malicious
+    assert "s.state == @_filter_s_state_equals" in query
+    assert bind_vars["_filter_s_state_equals"] == malicious
 
 
 def test_legacy_blocking_limit_uses_bind_variable():

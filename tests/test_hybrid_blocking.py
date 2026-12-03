@@ -220,7 +220,7 @@ class TestHybridBlockingQuery:
 
     @pytest.mark.unit
     def test_query_with_field_filters(self, db):
-        """Field-level not_null / min_length filters appear in the query."""
+        """Field-level not_null / min_length filters appear on both sides of the pair."""
         strategy = _make_strategy(
             db,
             filters={
@@ -229,10 +229,10 @@ class TestHybridBlockingQuery:
         )
         query = strategy._build_hybrid_query()
         assert "d1.name != null" in query
-        assert "LENGTH(d1.name) > 3" in query
+        assert "d2.name != null" in query
+        assert "LENGTH(d1.name) >= @filter_name_min_length" in query
 
     @pytest.mark.unit
-    @pytest.mark.xfail(strict=True, reason="Hybrid drops equals/in/not_equal and filters d1 only")
     def test_scope_filters_apply_to_both_sides_of_each_pair(self, db):
         """equals / in / not_equal restrict d1 and d2, with values in bind vars."""
         strategy = _make_strategy(
@@ -257,7 +257,6 @@ class TestHybridBlockingQuery:
         assert bind_vars["filter_name_not_equal_0"] == "unknown"
 
     @pytest.mark.unit
-    @pytest.mark.xfail(strict=True, reason="Hybrid reads min_length as 'longer than'")
     def test_min_length_means_at_least(self, db):
         """min_length: 3 keeps three-character values, like every other strategy."""
         strategy = _make_strategy(db, filters={"name": {"min_length": 3}})
