@@ -13,12 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `not_null` and `min_length`, only on fields in `search_fields`, and only on
   the source record of each pair. It ignored `equals`, `in` and `not_equal`
   on every field, `max_length`, `contains` and `regex` on every field, and
-  any operator on a field outside `search_fields`; it also read
-  `min_length: N` as "longer than N". A scope filter such as
-  `{"account_id": {"equals": ...}}` was silently dropped, so candidate pairs
-  could cross it. It now uses the shared filter builder, like BM25 blocking:
+  any operator other than `not_null` on a field outside `search_fields`; it
+  also read `min_length: N` as "longer than N". An `equals` filter such as
+  `{"account_id": {"equals": ...}}` was ignored, so pairs it should have
+  excluded were generated. It now uses the shared filter builder, like BM25 blocking:
   every operator applies to both records of a pair, and `min_length` means
-  "at least" (`min_length: 0` now keeps empty values). Callers that pass such
+  "at least" (`min_length: 0` now keeps empty and null values). Callers that pass such
   filters will get fewer candidate pairs.
 - `CrossCollectionMatchingService` silently ignored the `in`, `max_length`,
   `contains` and `regex` custom filters, and any unknown operator. It now
@@ -28,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - a filter that is not a mapping;
   - a `min_length` or `max_length` that is not a non-negative integer
     (`"3"`, `3.0` and `True` were coerced before);
-  - an `in` value that is not a list.
+  - an `in` value that is not a list;
+  - an invalid field name (previously an error only at match time).
 
   This also applies to the MCP `retrieval.target_filter` option. Filter
   bind-variable names change from `_filter_s_0_eq` style to
@@ -36,11 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CrossCollectionMatchingService` ignored target filters on the BM25 path
   (the default when a search view is set): the bind variables were built but
   the conditions were never added. They now apply after the `SEARCH` clause,
-  as on the Levenshtein path.
+  as on the Levenshtein path, so the best match that passes the filter is
+  chosen. Callers with target filters will get different or fewer matches.
 - The shared filter builder gave two fields whose names normalise alike
   (`addr.state` and `addr_state`) the same bind-variable name, so the later
   value overwrote the earlier one. A colliding name now gets a numeric
-  suffix; other names are unchanged.
+  suffix; the first field with a given name keeps it.
 
 ### Removed
 
