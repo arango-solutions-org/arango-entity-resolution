@@ -1,6 +1,6 @@
 # State-of-the-Art and Competitive Scorecard
 
-**Evaluated:** December 2, 2026  
+**Evaluated:** December 3, 2026  
 **Release baseline:** `v3.12.2`  
 **Overall competitive score:** **6.4/10 — differentiated mid-tier contender**
 
@@ -11,6 +11,11 @@ behavior: Splink remains ahead in probabilistic *tooling* — interactive model
 diagnostics and proven scale — though the modeling itself is now near parity;
 Zingg leads in learned blocking and active learning; and Senzing/AWS/commercial
 MDM platforms lead in entity-centric operation, scale, and governance.
+
+Checked again on December 3, after a contributor's cleanup (PR #8) was merged.
+Hybrid blocking and cross-collection matching now apply every filter operator to
+both records, through the shared builder. That repairs library-only paths this
+card already counted, so every score holds.
 
 Re-evaluated at 3.12.2 on December 2. Graph-context matching moves up one
 point, from 5 to 6, and the total from 6.3 to 6.4. Graph evidence is no longer
