@@ -89,8 +89,8 @@ When `backend: auto` (default since v3.5.0):
 | Platform | Python | ArangoDB | PyTorch | Embedding | Clustering | LLM |
 |----------|--------|----------|---------|-----------|------------|-----|
 | macOS arm64 | 3.11 | 3.12 | 2.x (MPS) | PyTorch/MPS | All local | Ollama |
-| Linux x86_64 | 3.10–3.12 | 3.12 | 2.x (CUDA) | PyTorch/CUDA | All + GAE | All |
-| Linux x86_64 | 3.10–3.12 | 3.12 | N/A | ONNX/CPU | Local only | OpenRouter |
+| Linux x86_64 | 3.11–3.12 | 3.12 | 2.x (CUDA) | PyTorch/CUDA | All + GAE | All |
+| Linux x86_64 | 3.11–3.12 | 3.12 | N/A | ONNX/CPU | Local only | OpenRouter |
 
 ---
 

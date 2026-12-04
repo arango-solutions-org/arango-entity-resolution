@@ -16,6 +16,9 @@ const TYPE_COLORS: Record<string, string> = {
   address: "bg-orange-50 text-orange-700",
   free_text: "bg-slate-100 text-slate-600",
   short_string: "bg-indigo-50 text-indigo-700",
+  standard_id: "bg-sky-50 text-sky-700",
+  code: "bg-cyan-50 text-cyan-700",
+  postal_code: "bg-lime-50 text-lime-700",
 };
 
 export function ProfilePage() {
@@ -121,6 +124,14 @@ export function ProfilePage() {
                     >
                       {f.type}
                     </span>
+                    {f.fingerprint && (
+                      <span
+                        className="ml-2 text-xs text-gray-500 dark:text-gray-400"
+                        title={f.fingerprint.standard}
+                      >
+                        {f.fingerprint.label}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
