@@ -32,7 +32,7 @@ Apple M1/M2/M3/M4 chips support Metal Performance Shaders (MPS) for GPU-accelera
 ### Prerequisites
 
 - macOS 12.3+ (Monterey or later)
-- Python 3.10+
+- Python 3.11+
 - PyTorch 2.0+ (ships with MPS support)
 
 ### Installation

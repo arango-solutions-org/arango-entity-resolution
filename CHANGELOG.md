@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Python 3.11 or later is required.** Python 3.10 reached end of life in
+  October 2026, and the new `column-fingerprints` dependency needs 3.11. On
+  3.10, pip keeps installing 3.12.x.
+- Field profiling (`arango-er profile`, `FieldProfiler`, the `profile_fields`
+  MCP tool and the Workbench profile page) now recognises standard formats
+  with the [`column-fingerprints`](https://pypi.org/project/column-fingerprints/)
+  library before its own patterns: 46 identifiers, codes and formats, with
+  check digits where the standard has them, and the field's name as evidence
+  for codes that are only digits (a nine-digit `duns` field is a DUNS number,
+  a nine-digit `qty` is not). Recognised fields get one of three new types:
+  - `standard_id` (IBAN, payment card, LEI, ISIN, NPI, VIN, UUID, IP
+    address...): compared exactly on letters and digits, so
+    `GB82 WEST 1234 5698 7654 32` and `GB82WEST12345698765432` agree;
+  - `code` (ISO country, currency and language codes, US states, time zones,
+    ICD-10-CM): exact, at a low seed weight, since many unrelated records
+    share a country;
+  - `postal_code` (US ZIP, Canadian and UK postal codes): exact after
+    dropping the space or hyphen.
+
+  Emails, phone numbers and dates keep their types. Each profiled field
+  reports what was recognised in `fingerprint` (id, label, standard, match
+  rate, whether the name agreed, personal-data level), and the Workbench
+  shows the label beside the type. Fields typed differently than before:
+  card numbers written with spaces were `phone`; IBANs were `address` or
+  `short_string`; country codes were `short_string`, compared case-sensitively
+  (`US` and `us` scored 0) at a seed weight of 0.5, as strong as a name. A
+  config generated before this release is unaffected until it is regenerated.
+
 ### Fixed
 
 - `HybridBlockingStrategy` had its own filter builder that honoured only

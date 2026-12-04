@@ -1,10 +1,19 @@
 """Schema-agnostic field profiling (plan 1.4).
 
 Samples a collection, classifies each field by type (email / phone / date /
-numeric / id / person-name / org-name / address / free-text) from regex +
-statistics, and emits a generated similarity configuration — comparator,
-transformers and agreement threshold per detected type. The profile also
-records seed m/u priors per type, for reference; EM estimates m/u from data.
+numeric / id / standard id / code / postal code / person-name / org-name /
+address / free-text), and emits a generated similarity configuration —
+comparator, transformers and agreement threshold per detected type. The
+profile also records seed m/u priors per type, for reference; EM estimates m/u
+from data.
+
+Standard formats are recognised first by the ``column-fingerprints`` library
+(check digits where the standard has them: IBAN, payment card, NPI, VIN...;
+closed lists: ISO country and currency codes, US states...; header-gated
+codes: ZIP, EIN, DUNS...). The field's own name is passed with its values, so
+a nine-digit column named ``duns`` is a DUNS number and one named ``qty`` is
+not. Fields the library does not recognise fall through to the regex and
+statistics below.
 
 This removes the hand-written weights/comparators dict: profiling chooses the
 *comparators* and seed priors, then EM (1.1) refines the *weights*. Together a
@@ -21,6 +30,8 @@ import logging
 import re
 import statistics
 from typing import Any, Dict, List, Optional, Sequence
+
+import column_fingerprints
 
 logger = logging.getLogger(__name__)
 
@@ -53,13 +64,58 @@ TYPE_DEFAULTS: Dict[str, Dict[str, Any]] = {
     # Embedding vectors: no string measure applies. Excluded from the emitted
     # similarity config; compare them with blocking.strategy "vector".
     "vector":      {"algorithm": None,           "transformers": [],                          "agreement_threshold": None, "m": None, "u": None},
+    # The three types below come only from the column-fingerprints library.
+    # Standard identifiers (IBAN, payment card, LEI, NPI, VIN, UUID...): the
+    # same value is written with and without separators ("GB82 WEST 1234..."
+    # and "GB82WEST1234..."), so compare letters and digits only, exactly.
+    "standard_id": {"algorithm": "levenshtein",  "transformers": ["upper", "alphanumeric_only"], "agreement_threshold": 1.0, "m": 0.97, "u": 0.001},
+    # Closed code lists (ISO country, currency and language codes, US states,
+    # time zones): exact, and many unrelated records share a value, so
+    # agreement is weak evidence (high u, low weight).
+    "code":        {"algorithm": "levenshtein",  "transformers": ["upper", "alphanumeric_only"], "agreement_threshold": 1.0, "m": 0.95, "u": 0.15},
+    # US ZIP, Canadian and UK postal codes: exact after dropping the space or
+    # hyphen; shared by neighbours, so weaker than an identifier.
+    "postal_code": {"algorithm": "levenshtein",  "transformers": ["upper", "alphanumeric_only"], "agreement_threshold": 1.0, "m": 0.90, "u": 0.02},
 }
 
 # Rough relative weights by type (used as a seed before EM learns real weights).
 _TYPE_WEIGHT = {
     "email": 1.0, "phone": 0.9, "id": 1.0, "person_name": 0.8, "org_name": 0.8,
     "address": 0.7, "date": 0.4, "numeric": 0.3, "free_text": 0.5, "short_string": 0.5,
-    "phrase": 0.6, "vector": 0.0,
+    "phrase": 0.6, "vector": 0.0, "standard_id": 1.0, "code": 0.2, "postal_code": 0.5,
+}
+
+#: Profile type for each column-fingerprints type. Every type the library
+#: ships must be listed (a test enforces it), so a library release that adds
+#: one fails the suite instead of being silently ignored.
+FINGERPRINT_TYPES: Dict[str, str] = {
+    "email": "email",
+    "phone": "phone",
+    "iso_date": "date",
+    "iso_timestamp": "date",
+    "unix_epoch": "date",
+    # Exact after upper/strip: a URL's punctuation is part of the value.
+    "url": "id",
+    **{
+        spec_id: "standard_id"
+        for spec_id in (
+            "iban", "lei", "isin", "payment_card", "ssn", "jwt", "uuid", "ulid",
+            "orcid", "ipv4", "ipv6", "mac_address", "vin", "bic_container", "cas_rn",
+            "sha256_hash", "aba_routing", "cusip", "npi", "swift_bic", "gtin",
+            "us_ein", "us_sam_uei", "duns", "h3_index", "imei",
+        )
+    },
+    **{
+        spec_id: "code"
+        for spec_id in (
+            "us_state_code", "ca_province_code", "iso_country_alpha2",
+            "iso_country_alpha3", "iso_currency", "iso_language_alpha2",
+            "bcp47_locale", "iana_timezone", "icd10_cm", "semver", "hex_color",
+        )
+    },
+    "us_zip": "postal_code",
+    "ca_postal": "postal_code",
+    "uk_postal": "postal_code",
 }
 
 #: The global algorithm emit_similarity_config writes; fields whose type wants
@@ -79,13 +135,37 @@ def _is_numeric_vector(value: Any) -> bool:
     )
 
 
-def classify_values(values: Sequence[Any]) -> Dict[str, Any]:
-    """Classify a field from sampled values; returns ``{type, stats}``.
+def _fingerprint(field_name: str, strs: Sequence[str]) -> Optional[Dict[str, Any]]:
+    """The column-fingerprints match for a field, as plain data, or ``None``.
+
+    A match whose type has no entry in :data:`FINGERPRINT_TYPES` is ignored,
+    so the field keeps its regex classification.
+    """
+    match = column_fingerprints.fingerprint_column(field_name, strs)
+    if match is None or match.spec_id not in FINGERPRINT_TYPES:
+        return None
+    return {
+        "id": match.spec_id,
+        "label": match.label,
+        "standard": match.standard,
+        "match_rate": round(match.match_rate, 4),
+        "header_matched": match.header_matched,
+        "pii_level": match.pii_level,
+    }
+
+
+def classify_values(values: Sequence[Any], field_name: str = "") -> Dict[str, Any]:
+    """Classify a field from sampled values; returns ``{type, stats, fingerprint}``.
 
     Pure: no DB access. Numeric vectors are recognised before anything is
     stringified: a stringified list of floats has digits and many tokens, so it
     used to be typed ``address`` and compared with Jaro-Winkler at the highest
     default weight. Other non-null values are stringified and trimmed.
+
+    ``field_name`` lets the column-fingerprints library recognise codes that
+    are only distinguishable by their header (a ZIP or DUNS column is otherwise
+    just digits). ``fingerprint`` is the library's match (id, label, standard,
+    match rate, whether the header agreed, personal-data level) or ``None``.
     """
     non_null = [v for v in values if v is not None]
     vectors = [v for v in non_null if _is_numeric_vector(v)]
@@ -94,12 +174,14 @@ def classify_values(values: Sequence[Any]) -> Dict[str, Any]:
         return {"type": "vector", "stats": {
             "sampled": len(non_null), "non_null": len(non_null),
             "dimensions": dims[0] if len(dims) == 1 else dims,
-        }}
+        }, "fingerprint": None}
 
     strs = [str(v).strip() for v in values if v is not None and str(v).strip()]
     n = len(strs)
     if n == 0:
-        return {"type": "free_text", "stats": {"sampled": 0, "non_null": 0}}
+        return {"type": "free_text", "stats": {"sampled": 0, "non_null": 0}, "fingerprint": None}
+
+    fingerprint = _fingerprint(field_name, strs)
 
     distinct = len(set(strs))
     lengths = [len(s) for s in strs]
@@ -122,9 +204,13 @@ def classify_values(values: Sequence[Any]) -> Dict[str, Any]:
         "avg_length": round(avg_len, 2), "avg_tokens": round(avg_tokens, 2),
     }
 
-    # Decision order: most specific first. Date precedes phone because a loose
+    # Decision order: most specific first. A recognised standard format wins;
+    # its validators are stricter than the patterns below (a spaced card
+    # number matched the phone pattern). Date precedes phone because a loose
     # phone pattern also matches dash-separated dates ("2024-01-01").
-    if frac_email >= 0.8:
+    if fingerprint is not None:
+        ftype = FINGERPRINT_TYPES[fingerprint["id"]]
+    elif frac_email >= 0.8:
         ftype = "email"
     elif frac_date >= 0.8:
         ftype = "date"
@@ -149,7 +235,7 @@ def classify_values(values: Sequence[Any]) -> Dict[str, Any]:
     else:
         ftype = "short_string"
 
-    return {"type": ftype, "stats": stats}
+    return {"type": ftype, "stats": stats, "fingerprint": fingerprint}
 
 
 def _sample_values(values: Sequence[Any], limit: int = 3) -> List[str]:
@@ -217,12 +303,13 @@ class FieldProfiler:
         fields: Dict[str, Any] = {}
         for field, values in by_field.items():
             completeness = round(len(values) / len(docs), 4) if docs else 0.0
-            classified = classify_values(values)
+            classified = classify_values(values, field_name=field)
             cfg = field_config(field, classified["type"])
             fields[field] = {
                 "type": classified["type"],
                 "completeness": completeness,
                 "stats": classified["stats"],
+                "fingerprint": classified["fingerprint"],
                 "config": cfg,
                 "samples": _sample_values(values),
             }
