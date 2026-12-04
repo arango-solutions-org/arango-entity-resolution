@@ -19,12 +19,23 @@ export interface FieldConfig {
   weight: number;
 }
 
+/** A standard format recognised by the column-fingerprints library. */
+export interface FieldFingerprint {
+  id: string;
+  label: string;
+  standard: string;
+  match_rate: number;
+  header_matched: boolean;
+  pii_level: string;
+}
+
 export interface FieldProfile {
   type: string;
   completeness: number;
   stats: FieldStats;
   config: FieldConfig;
   samples: string[];
+  fingerprint?: FieldFingerprint | null;
 }
 
 export interface EmittedSimilarityConfig {

@@ -33,7 +33,7 @@ pip install "arango-entity-resolution[mcp,llm,ml,ui,onnx,sparse]"  # Everything
 
 ### Try it in five minutes
 
-You need Docker and Python 3.10 or later. Start ArangoDB and install the library:
+You need Docker and Python 3.11 or later. Start ArangoDB and install the library:
 
 ```bash
 docker run -d --name arangodb -p 8529:8529 -e ARANGO_ROOT_PASSWORD=letmein arangodb:3.12
