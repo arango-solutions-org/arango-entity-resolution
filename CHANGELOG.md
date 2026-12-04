@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-04
+
+Field profiling recognises standard identifiers, codes and formats, and
+filters now behave the same in every blocking and matching path. Python 3.11
+or later is required.
+
 ### Changed
 
 - **Python 3.11 or later is required.** Python 3.10 reached end of life in
