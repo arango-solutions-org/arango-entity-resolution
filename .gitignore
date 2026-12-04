@@ -181,3 +181,6 @@ ui/.playwright/
 
 # Personal author bio for outreach drafts; never commit
 docs/outreach/author-bio.md
+.cursor/hooks/shared_memory_*.py
+.cursor/hooks.json
+.cursor/rules/fix-upstream-dont-fork.mdc
