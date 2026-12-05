@@ -212,3 +212,39 @@ def test_one_collection_without_filters_never_matches_a_record_to_itself(db_conn
     assert all(e["_from"] != e["_to"] for e in edges)
     # a->b and b->a are one pair: one edge.
     assert len(edges) == 1
+
+
+@pytest.mark.parametrize("algorithms", [None, {"name": "jaro_winkler"}], ids=["aql", "python"])
+def test_every_source_gets_candidates_through_an_mdi_prefixed_index(db_connection, names, algorithms):
+    """ArangoDB 3.12.12: a correlated subquery reading through an mdi-prefixed
+    index returns rows only on its first iteration. Unblocked matching read
+    the targets inside the per-source subquery, so only the first source was
+    ever compared. The targets are now read once, before the source loop."""
+    import time as _time
+
+    from arango.request import Request
+
+    one = db_connection.create_collection(names["one"])
+    response = db_connection._conn.send_request(Request(
+        method="post", endpoint=f"/_api/index?collection={names['one']}",
+        data={"type": "mdi-prefixed", "fields": ["created", "expired"], "fieldValueTypes": "double",
+              "prefixFields": ["tier"], "sparse": False}))
+    if response.status_code not in (200, 201):
+        pytest.skip("server has no mdi-prefixed index")
+    never = 9223372036854775807
+    one.insert_many([
+        {"_key": k, "name": v, "tier": t, "created": _time.time(), "expired": never}
+        for k, v, t in [("a1", "Customer", "local"), ("a2", "Invoice", "local"), ("a3", "Shipment", "local"),
+                        ("b1", "Customer", "domain"), ("b2", "Invoice", "domain"), ("b3", "Shipment", "domain")]
+    ])
+    svc = CrossCollectionMatchingService(db=db_connection, source_collection=names["one"],
+                                         target_collection=names["one"], edge_collection=names["edges"])
+    svc.configure_matching(
+        source_fields={"name": "name"}, target_fields={"name": "name"}, field_weights={"name": 1.0},
+        field_algorithms=algorithms,
+        custom_filters={"source": {"tier": {"equals": "local"}, "expired": {"equals": never}},
+                        "target": {"tier": {"equals": "domain"}, "expired": {"equals": never}}})
+
+    svc.match_entities(threshold=0.99, use_bm25=False, top_k=3)
+
+    assert _pairs(db_connection, {"edges": names["edges"]}) == [("a1", "b1"), ("a2", "b2"), ("a3", "b3")]
