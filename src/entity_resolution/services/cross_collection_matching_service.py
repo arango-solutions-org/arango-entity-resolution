@@ -534,15 +534,43 @@ class CrossCollectionMatchingService:
         query_parts.append("    RETURN s._key")
         return "\n".join(query_parts)
 
-    def _target_lines(self, search: bool) -> List[str]:
-        """``FOR t ...`` with search, blocking and target filters, for one source ``s``."""
-        lines: List[str] = []
-        blocking = [
+    def _blocking_pairs(self) -> List[tuple]:
+        return [
             (self.source_fields[f], self.target_fields[f])
             for f in self.blocking_fields
             if f in self.source_fields
         ]
-        if search:
+
+    def _prefetch_targets(self, search: bool) -> bool:
+        """Read the targets once, before the source loop, when nothing ties them to a source.
+
+        With no search and no blocking field every source is compared with
+        every target, so one read serves them all. It also keeps the target
+        scan out of the per-source subquery: on ArangoDB 3.12.12 a correlated
+        subquery that reads through an ``mdi-prefixed`` index returns rows
+        only on its first iteration, so every source after the first silently
+        got no candidates.
+        """
+        return not search and not self._blocking_pairs()
+
+    def _prefetch_lines(self, search: bool) -> List[str]:
+        if not self._prefetch_targets(search):
+            return []
+        lines = ["LET prefetched_targets = (", "    FOR t IN @@target_collection"]
+        if 'target' in self.custom_filters:
+            conditions_t, _ = self._build_filter_conditions('t', self.custom_filters['target'])
+            lines.extend(f"        FILTER {c}" for c in conditions_t)
+        lines.extend(["    RETURN t", ")"])
+        return lines
+
+    def _target_lines(self, search: bool) -> List[str]:
+        """``FOR t ...`` with search, blocking and target filters, for one source ``s``."""
+        lines: List[str] = []
+        blocking = self._blocking_pairs()
+        if self._prefetch_targets(search):
+            # Target filters were applied when the targets were read.
+            lines.append("        FOR t IN prefetched_targets")
+        elif search:
             lines.append("        FOR t IN @@search_view")
             conditions: List[str] = []
             text = [
@@ -559,7 +587,7 @@ class CrossCollectionMatchingService:
         else:
             lines.append("        FOR t IN @@target_collection")
             lines.extend(f"            FILTER t.{tf} == s.{sf}" for sf, tf in blocking)
-        if 'target' in self.custom_filters:
+        if 'target' in self.custom_filters and not self._prefetch_targets(search):
             conditions_t, _ = self._build_filter_conditions('t', self.custom_filters['target'])
             lines.extend(f"            FILTER {c}" for c in conditions_t)
         if self.source_collection_name == self.target_collection_name:
@@ -579,7 +607,8 @@ class CrossCollectionMatchingService:
         deterministic_tiebreak: bool = True,
     ) -> str:
         """AQL scoring: the top ``top_k`` targets per source by Levenshtein score."""
-        lines = ["FOR s IN @@source_collection", "    FILTER s._key IN @source_keys"]
+        lines = self._prefetch_lines(search)
+        lines += ["FOR s IN @@source_collection", "    FILTER s._key IN @source_keys"]
         lines.append("    LET candidates = (")
         lines.extend(self._target_lines(search))
         lines.append("            LET bm25_score = " + ("BM25(t)" if search else "null"))
@@ -614,7 +643,8 @@ class CrossCollectionMatchingService:
         target_values = ", ".join(
             f'"{f}": t.{self.target_fields[f]}' for f in self.field_weights
         )
-        lines = ["FOR s IN @@source_collection", "    FILTER s._key IN @source_keys"]
+        lines = self._prefetch_lines(search)
+        lines += ["FOR s IN @@source_collection", "    FILTER s._key IN @source_keys"]
         lines.append("    LET candidates = (")
         lines.extend(self._target_lines(search))
         if search:

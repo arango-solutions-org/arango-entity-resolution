@@ -36,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A failed batch ended the run with only a log line**, and a failed edge
   write returned 0 silently. Each failed batch is now reported in the result
   (`failed_batches`, `errors`) and the run goes on.
+- **On ArangoDB 3.12.12 only the first source record of a batch got
+  candidates** when matching without blocking or search fields, if the
+  target collection has an `mdi-prefixed` index. The server returns rows from
+  a correlated subquery that reads through such an index only on its first
+  iteration, and the targets were read inside the per-source subquery. With
+  no blocking or search field the targets are now read once, before the
+  source loop, which also saves a scan per source.
 
 ### Added
 
