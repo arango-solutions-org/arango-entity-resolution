@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.14.0] - 2026-12-05
+
+Cross-collection matching compares every source record, keeps one edge per
+pair with any verdict on it, and can keep several matches per record and
+score them with `WeightedFieldSimilarity`. It also works around an ArangoDB
+3.12.12 bug that left all but the first record of a batch without candidates.
+
 ### Fixed
 
 `CrossCollectionMatchingService.match_entities` (and the

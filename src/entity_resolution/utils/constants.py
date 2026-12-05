@@ -271,7 +271,7 @@ INDUSTRY_CONSTANTS = {
 # To release a new version: bump this string (scripts/check_version_consistency.py
 # lists the documents that must agree), then create a GitHub Release. The
 # publish.yml workflow will build and upload to PyPI automatically.
-__version__ = "3.13.0"
+__version__ = "3.14.0"
 
 # Derived, never hand-edited. It used to be a second copy, which stayed at 3.8.0
 # through the 3.9.0, 3.10.0 and 3.10.1 releases, so `entity_resolution.__version__`
