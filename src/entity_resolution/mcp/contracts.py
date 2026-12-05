@@ -96,6 +96,14 @@ class CrossCollectionRequest:
     return_diagnostics: bool = True
     target_filter: Optional[Dict[str, Any]] = None
     source_skip_values: Optional[Dict[str, Any]] = None
+    #: Filter on source records, in the same form as ``target_filter``.
+    source_filter: Optional[Dict[str, Any]] = None
+    #: Matches kept per source record.
+    top_k: int = 1
+    #: Logical fields searched as text through ``search_view``.
+    search_fields: List[str] = field(default_factory=list)
+    #: Per-field WeightedFieldSimilarity algorithms; scores in Python when set.
+    field_algorithms: Optional[Dict[str, str]] = None
     options: MCPOptions = field(default_factory=MCPOptions)
     deprecation_warnings: List[str] = field(default_factory=list)
 

@@ -311,6 +311,11 @@ def normalize_cross_collection_args(
         field_weights = {logical: eq for logical in source_map}
 
     confidence_threshold = float(similarity.get("confidence_threshold", 0.85))
+    field_algorithms = similarity.get("field_algorithms")
+    if field_algorithms is not None:
+        if not isinstance(field_algorithms, dict):
+            raise ValueError("options.similarity.field_algorithms must be an object/dict")
+        field_algorithms = {str(k): str(v) for k, v in field_algorithms.items()}
 
     # --- blocking ---
     blocking = normalized_options.get("blocking", {})
@@ -326,6 +331,10 @@ def normalize_cross_collection_args(
     search_view = blocking.get("search_view")
     use_bm25 = bool(blocking.get("use_bm25", True))
     bm25_weight = float(blocking.get("bm25_weight", 0.2))
+    search_fields_opt = blocking.get("search_fields", [])
+    if not isinstance(search_fields_opt, list):
+        raise ValueError("options.blocking.search_fields must be an array/list when provided")
+    search_fields = [str(f) for f in search_fields_opt]
 
     # --- execution ---
     execution = normalized_options.get("execution", {})
@@ -336,6 +345,9 @@ def normalize_cross_collection_args(
         int(retrieval.get("candidate_limit", execution.get("candidate_limit", 1000))),
     )
     deterministic_tiebreak = bool(retrieval.get("deterministic_tiebreak", True))
+    top_k = int(retrieval.get("top_k", 1))
+    if top_k < 1:
+        raise ValueError("options.retrieval.top_k must be at least 1")
 
     # --- clustering ---
     clustering = normalized_options.get("clustering", {})
@@ -351,6 +363,9 @@ def normalize_cross_collection_args(
     source_skip_values = retrieval.get("source_skip_values")
     if source_skip_values is not None and not isinstance(source_skip_values, dict):
         raise ValueError("options.retrieval.source_skip_values must be an object/dict")
+    source_filter = retrieval.get("source_filter")
+    if source_filter is not None and not isinstance(source_filter, dict):
+        raise ValueError("options.retrieval.source_filter must be an object/dict")
 
     # --- diagnostics ---
     diagnostics = normalized_options.get("diagnostics", {})
@@ -376,6 +391,10 @@ def normalize_cross_collection_args(
         return_diagnostics=return_diagnostics,
         target_filter=target_filter,
         source_skip_values=source_skip_values,
+        source_filter=source_filter,
+        top_k=top_k,
+        search_fields=search_fields,
+        field_algorithms=field_algorithms,
         options=MCPOptions(**normalized_options),
         deprecation_warnings=warnings,
     )
