@@ -689,13 +689,14 @@ def run_resolve_cross_collection_request(
     custom_filters: Dict[str, Any] = {}
     if request.target_filter is not None:
         custom_filters["target"] = request.target_filter
-    if request.source_skip_values is not None:
-        source_filter: Dict[str, Dict[str, Any]] = {}
-        for field_name, values in request.source_skip_values.items():
-            vals = values if isinstance(values, list) else [values]
-            source_filter[str(field_name)] = {"not_equal": list(vals)}
-        if source_filter:
-            custom_filters["source"] = source_filter
+    source_filter: Dict[str, Dict[str, Any]] = {
+        str(k): dict(v) for k, v in (request.source_filter or {}).items()
+    }
+    for field_name, values in (request.source_skip_values or {}).items():
+        vals = values if isinstance(values, list) else [values]
+        source_filter.setdefault(str(field_name), {})["not_equal"] = list(vals)
+    if source_filter:
+        custom_filters["source"] = source_filter
 
     client = ArangoClient(hosts=get_arango_hosts(host, port))
     db = client.db(database, username=username, password=password)
@@ -716,6 +717,8 @@ def run_resolve_cross_collection_request(
         blocking_fields=request.blocking_fields,
         blocking_strategy=request.blocking_strategy,
         custom_filters=custom_filters,
+        search_fields=request.search_fields,
+        field_algorithms=request.field_algorithms,
     )
 
     stats = service.match_entities(
@@ -727,6 +730,7 @@ def run_resolve_cross_collection_request(
         mark_as_inferred=True,
         max_runtime_seconds=max(1.0, request.max_runtime_ms / 1000.0),
         deterministic_tiebreak=request.deterministic_tiebreak,
+        top_k=request.top_k,
     )
 
     result: Dict[str, Any] = {

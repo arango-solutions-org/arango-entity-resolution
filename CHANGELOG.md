@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+`CrossCollectionMatchingService.match_entities` (and the
+`resolve_entity_cross_collection` MCP tool built on it):
+
+- **Some source records were never compared.** Batches were taken with
+  `LIMIT offset` over "sources with no edge yet", a set each batch's own
+  edges shrank, so every batch after the first skipped records. A batch with
+  no match also ended the run. Batches are now taken in `_key` order, each
+  starting after the last key of the one before: every source record is
+  visited once. `offset` still skips that many records first.
+- **Edges another process wrote made sources look matched.** A source was
+  skipped when any edge in the edge collection pointed to it. Only edges this
+  service wrote (`match_details.method == "cross_collection_matching"`) count
+  now, and `skip_matched=False` re-scores every source.
+- **A re-run duplicated edges and had nowhere to keep a verdict.** Edges had
+  random keys and were inserted again. Each edge is now keyed by its pair, the
+  same key `SimilarityEdgeService` and `FeedbackApplicationService` use, and
+  written in update mode: a re-run refreshes the score and keeps `confirmed`
+  and `suppressed`. A pair marked `suppressed` (a human "not a match") is never
+  proposed again. Edges also carry `similarity` (equal to `confidence`).
+- **The BM25 path searched no text.** It matched only the blocking fields
+  exactly, and with no blocking field it built a bare `SEARCH`, which is
+  invalid AQL. `search_fields` now name the fields searched as text (tokens
+  shared through `search_analyzer`, default `text_en`); with neither search
+  nor blocking fields the search view is not used.
+- **A failed batch ended the run with only a log line**, and a failed edge
+  write returned 0 silently. Each failed batch is now reported in the result
+  (`failed_batches`, `errors`) and the run goes on.
+
+### Added
+
+- `match_entities(top_k=...)`: keep the best `top_k` targets per source
+  record (default 1, as before).
+- `configure_matching(field_algorithms=..., field_policies=...,
+  handle_nulls=...)`: score candidates with `WeightedFieldSimilarity` (any of
+  its algorithms per field, such as Jaro-Winkler) instead of the AQL
+  Levenshtein score. `candidate_limit` caps the candidates scored per source.
+- One collection can be matched across two slices of itself (two
+  ontologies, two tenants): a record is never matched to itself, and the
+  source-and-target warning is given only when the source and target filters
+  do not set one field `equals` to different values.
+- MCP `resolve_entity_cross_collection` options:
+  `retrieval.source_filter` (any filter operator, including `equals`),
+  `retrieval.top_k`, `blocking.search_fields` and
+  `similarity.field_algorithms`.
+- Result fields: `scoring`, `search`, `failed_batches`, `errors`.
+
 ## [3.13.0] - 2026-12-04
 
 Field profiling recognises standard identifiers, codes and formats, and
