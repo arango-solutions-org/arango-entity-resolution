@@ -105,7 +105,7 @@ Provide a practical, ArangoDB-native entity-resolution toolkit that supports:
 - Shard-parallel blocking for sharded clusters (note: pairs whose members live on different shards are only found when the blocking fields match the collection's shard keys)
 - Hybrid blocking combining BM25 and Levenshtein candidate generation
 - `AddressERPipeline` for street/city/state/postal resolution
-- Cross-collection matching for linking entities across two collections
+- Cross-collection matching for linking entities across two collections, or two slices of one collection (records are never matched to themselves): every source record is visited once; each match is an edge keyed by its pair, so a re-run refreshes its score and keeps any verdict, and a pair marked not-a-match is never proposed again; the best top_k targets per source; scored by Levenshtein in AQL or by WeightedFieldSimilarity; BM25 text search on chosen fields; a failed batch is reported and the run continues
 - MCP canonical `options`-based request shape with legacy reconciliation and deprecation warnings
 
 ### Canonical-Hub Resolution
