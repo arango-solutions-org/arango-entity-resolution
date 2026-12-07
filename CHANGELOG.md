@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.1] - 2026-12-07
+
+The Workbench's review queue shows who decided each pair and why, and opens
+on what needs a person. Optimize Thresholds learns from reviewers' verdicts
+only and sets the band for the next run. The demo opens on its data.
+
 ### Added
 
 - `arango-er ui --collection NAME` opens the Workbench on that collection
