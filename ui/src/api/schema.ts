@@ -828,7 +828,15 @@ export interface paths {
         put?: never;
         /**
          * Optimize Thresholds
-         * @description Trigger threshold optimization using stored feedback.
+         * @description Choose the review band from people's verdicts, and use it on the next run.
+         *
+         *     Through 3.15.0 this fitted a band to every stored verdict, the model's own
+         *     included, so it tuned the band to agree with the model it routes pairs to;
+         *     and it saved nothing, so the button changed nothing. It now derives the
+         *     band with :func:`select_review_band` from human verdicts only (the
+         *     narrowest band holding 80% of the matcher's errors among them), declines
+         *     with a reason when there are too few, and otherwise writes the band into
+         *     the latest pipeline run's config.
          */
         post: operations["optimize_thresholds_api_review__collection__optimize_post"];
         delete?: never;
@@ -911,7 +919,13 @@ export interface paths {
         };
         /**
          * Current Thresholds
-         * @description Return current low/high thresholds from the most recent optimization.
+         * @description The review band the next pipeline run will use, and where it came from.
+         *
+         *     ``source`` is ``configured`` when the latest run's config sets the band
+         *     (Optimize Thresholds or the Threshold Tuner wrote it, or the config did),
+         *     else ``default``: the unmeasured 0.55-0.80. Through 3.15.0 this re-fitted a
+         *     band from stored verdicts on every call and reported that, though no run
+         *     ever used it.
          */
         get: operations["current_thresholds_api_review__collection__thresholds_get"];
         put?: never;

@@ -13,13 +13,64 @@ export interface ReviewVerdict {
 export interface ReviewPairSummary {
   key_a: string;
   key_b: string;
-  score: number;
+  /** The score the pair was judged at; null when none was stored. */
+  score: number | null;
   status: string;
+  /** The model's decision, when the stored verdict is the model's. */
   llm_verdict?: string;
   llm_confidence?: number;
+  /** The model's stated reason. */
+  llm_reasoning?: string;
+  model?: string;
+  /** A person's decision, when the stored verdict is a person's. */
+  human_verdict?: string;
   source?: string;
   reviewer?: string;
   ts?: number;
+}
+
+/** A verdict as `GET /api/review/{collection}` returns it (FeedbackStore fields). */
+export interface StoredVerdict {
+  key_a: string;
+  key_b: string;
+  score?: number | null;
+  decision?: string;
+  status?: string;
+  confidence?: number;
+  source?: string;
+  model?: string | null;
+  reasoning?: string | null;
+  reviewer?: string | null;
+  ts?: number;
+  llm_verdict?: string;
+  llm_confidence?: number;
+}
+
+/**
+ * The review card's view of a stored verdict.
+ *
+ * The store records who decided in `source` and what in `decision`. The card
+ * read the model's decision from `llm_verdict`, which nothing writes, so
+ * through 3.15.0 a pair the model rejected showed no verdict at all and looked
+ * like a proposed match.
+ */
+export function toPairView(v: StoredVerdict): ReviewPairSummary {
+  const byModel = v.source === "llm";
+  const byPerson = v.source === "human";
+  return {
+    key_a: v.key_a,
+    key_b: v.key_b,
+    score: v.score ?? null,
+    status: v.status ?? v.decision ?? "pending",
+    llm_verdict: v.llm_verdict ?? (byModel ? v.decision : undefined),
+    llm_confidence: v.llm_confidence ?? (byModel ? v.confidence : undefined),
+    llm_reasoning: byModel ? (v.reasoning ?? undefined) : undefined,
+    model: byModel ? (v.model ?? undefined) : undefined,
+    human_verdict: byPerson ? v.decision : undefined,
+    source: v.source,
+    reviewer: v.reviewer ?? undefined,
+    ts: v.ts,
+  };
 }
 
 export interface ReviewFilters {
@@ -74,11 +125,27 @@ export interface VerdictRequest {
   notes?: string;
 }
 
+/** The review band the next pipeline run uses. */
 export interface ThresholdInfo {
   low_threshold: number;
   high_threshold: number;
+  /** "configured" when the latest run's config sets it; "default" otherwise. */
   source?: string;
-  sample_count?: number;
+  run_id?: string | null;
+}
+
+/** What Optimize Thresholds found, and whether it saved the band. */
+export interface BandOptimization {
+  low_threshold: number;
+  high_threshold: number;
+  /** "labelled_errors" when derived from reviewers' verdicts; "default" when declined. */
+  method: string;
+  applied: boolean;
+  human_verdicts: number;
+  scored_errors: number;
+  match_threshold: number;
+  warning?: string | null;
+  run_id?: string | null;
 }
 
 export function getReviewQueue(collection: string, filters?: ReviewFilters) {
@@ -155,7 +222,7 @@ export function reviewCsvUrl(collection: string, filters?: ReviewFilters) {
 }
 
 export function optimizeThresholds(collection: string) {
-  return fetchApi<ThresholdInfo>(`/api/review/${collection}/optimize`, {
+  return fetchApi<BandOptimization>(`/api/review/${collection}/optimize`, {
     method: "POST",
   });
 }

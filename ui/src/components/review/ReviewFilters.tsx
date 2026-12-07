@@ -76,8 +76,8 @@ export function ReviewFilters({
           className={selectClass}
         >
           <option value="">All</option>
-          <option value="llm">LLM Only</option>
-          <option value="human">Human Only</option>
+          <option value="llm">Awaiting review (model)</option>
+          <option value="human">Reviewed (person)</option>
         </select>
       </label>
     </div>

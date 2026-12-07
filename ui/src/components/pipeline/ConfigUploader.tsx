@@ -68,10 +68,10 @@ export function ConfigUploader({ onConfigLoaded }: ConfigUploaderProps) {
     configSummary && typeof configSummary["entity_type"] === "string"
       ? (configSummary["entity_type"] as string)
       : null;
+  // The loader reads `collection_name`; `collection` is kept for old summaries.
+  const collectionValue = configSummary?.["collection_name"] ?? configSummary?.["collection"];
   const configCollection: string | null =
-    configSummary && typeof configSummary["collection"] === "string"
-      ? (configSummary["collection"] as string)
-      : null;
+    typeof collectionValue === "string" ? collectionValue : null;
   const blocking =
     configSummary && typeof configSummary["blocking"] === "object" && configSummary["blocking"]
       ? (configSummary["blocking"] as Record<string, unknown>)
@@ -133,7 +133,7 @@ export function ConfigUploader({ onConfigLoaded }: ConfigUploaderProps) {
           <textarea
             value={pasteValue}
             onChange={(e) => setPasteValue(e.target.value)}
-            placeholder='Paste JSON config here...\n{\n  "entity_type": "company",\n  "collection": "companies",\n  ...\n}'
+            placeholder='Paste JSON config here...\n{\n  "entity_type": "company",\n  "collection_name": "companies",\n  ...\n}'
             rows={6}
             className="w-full rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 font-mono text-xs text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />

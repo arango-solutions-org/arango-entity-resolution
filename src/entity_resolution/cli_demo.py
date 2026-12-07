@@ -13,6 +13,7 @@ import click
 
 from .cli import _serve_ui, connection_options, main
 from .demo.runner import (
+    COLLECTION,
     DEMO_CONTAINER,
     DEMO_DATABASE,
     detect_ollama_model,
@@ -108,4 +109,5 @@ def demo(database, host, port, username, password, llm, serve_port, auto_open, n
         {"host": conn["host"], "port": conn["port"], "username": conn["username"],
          "password": conn["password"], "database": database},
         serve_host="127.0.0.1", serve_port=serve_port, auto_open=auto_open,
+        default_collection=COLLECTION,
     )

@@ -5,6 +5,7 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
+import { useHealth } from "../hooks/useHealth";
 
 interface CollectionContextValue {
   selectedCollection: string | null;
@@ -25,6 +26,16 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
       }
     },
   );
+
+  // A first visit opens on the server's default collection, when it names
+  // one (`arango-er demo` names its own). Without this every page started
+  // empty, which read as "not connected".
+  const defaultCollection = useHealth().data?.default_collection;
+  useEffect(() => {
+    if (!selectedCollection && defaultCollection) {
+      setSelectedCollection(defaultCollection);
+    }
+  }, [selectedCollection, defaultCollection]);
 
   useEffect(() => {
     try {

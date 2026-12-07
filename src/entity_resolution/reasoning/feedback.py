@@ -87,8 +87,13 @@ class FeedbackStore:
         model: Optional[str] = None,
         field_scores: Optional[Dict[str, Any]] = None,
         reviewer: Optional[str] = None,
+        reasoning: Optional[str] = None,
     ) -> str:
-        """Persist a verdict.  Returns the document ``_key``."""
+        """Persist a verdict.  Returns the document ``_key``.
+
+        ``reasoning`` is the model's stated reason. It was discarded through
+        3.15.0, so a reviewer saw a verdict with no way to tell why it was made.
+        """
         key_a = record_a.get("_key") or _content_hash(record_a)
         key_b = record_b.get("_key") or _content_hash(record_b)
         pair_hash = _pair_key(key_a, key_b)
@@ -105,6 +110,7 @@ class FeedbackStore:
             "reviewer": reviewer,
             "ts": time.time(),
             "field_scores": field_scores or {},
+            "reasoning": reasoning,
         }
 
         self.db.collection(self.collection).insert(doc, overwrite=True)
@@ -241,6 +247,21 @@ class FeedbackStore:
             bind_vars={"@col": self.collection},
         )
         return {row["decision"]: row["count"] for row in cursor}
+
+    def review_counts(self) -> Dict[str, int]:
+        """How many verdicts await a person, and how many a person has given.
+
+        ``pending`` is :meth:`pending_review_count`: model verdicts no one has
+        confirmed or corrected. ``resolved`` counts human verdicts. Through
+        3.15.0 the Workbench called a verdict pending when it decided neither
+        match nor no_match; only decisive verdicts are stored, so that was
+        always 0.
+        """
+        cursor = self.db.aql.execute(
+            "FOR doc IN @@col FILTER doc.source == 'human' COLLECT WITH COUNT INTO n RETURN n",
+            bind_vars={"@col": self.collection},
+        )
+        return {"pending": self.pending_review_count(), "resolved": next(iter(cursor), 0)}
 
     def pending_review_count(self) -> int:
         """Return count of LLM verdicts that have no human correction.
@@ -462,6 +483,7 @@ class AdaptiveLLMVerifier:
                 source="llm",
                 model=result.get("model"),
                 field_scores=field_scores,
+                reasoning=result.get("reasoning"),
             )
 
         self._call_count += 1
