@@ -112,9 +112,14 @@ include = [
     "/SECURITY.md",
     "/pyproject.toml",
 ]
+# The built Workbench (ui/ -> npm run build) is gitignored, and hatch leaves
+# gitignored files out unless they are named as artifacts. No wheel or sdist
+# through 3.15.1 shipped it, so `arango-er ui` from PyPI served no page.
+artifacts = ["/src/entity_resolution/ui/static"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/entity_resolution"]
+artifacts = ["src/entity_resolution/ui/static"]
 # Ensure 'src' is treated as a source directory so the package is just 'entity_resolution'
 [tool.hatch.build.targets.wheel.sources]
 "src" = ""
