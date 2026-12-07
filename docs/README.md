@@ -110,7 +110,7 @@ Welcome to the ArangoDB Entity Resolution documentation!
 - [Release Checklist](development/RELEASE_CHECKLIST.md) - Release and PyPI publication steps
 
 ### Tools
-- [Demo Scripts](../demo/) - Demonstration tools
+- [Demo and sample data](development/AVAILABLE_DATASETS.md) - `arango-er demo`, its data, and the datasets the tests and benchmarks use
 
 ---
 
