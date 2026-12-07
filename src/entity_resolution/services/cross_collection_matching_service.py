@@ -130,12 +130,12 @@ class CrossCollectionMatchingService:
             self.edge_collection = db.collection(self.edge_collection_name)
         
         # Configuration
-        self.source_fields = {}
-        self.target_fields = {}
-        self.field_weights = {}
-        self.blocking_fields = []
-        self.blocking_strategy = None
-        self.custom_filters = {}
+        self.source_fields: Dict[str, str] = {}
+        self.target_fields: Dict[str, str] = {}
+        self.field_weights: Dict[str, float] = {}
+        self.blocking_fields: List[str] = []
+        self.blocking_strategy: Optional[str] = None
+        self.custom_filters: Dict[str, Any] = {}
         self.search_fields: List[str] = []
         self.search_analyzer = "text_en"
         self.field_algorithms: Optional[Dict[str, str]] = None

@@ -12,7 +12,6 @@ Entry points:
 from __future__ import annotations
 
 import hmac
-import json
 import logging
 import os
 from typing import Any, Dict, List, Optional, Union

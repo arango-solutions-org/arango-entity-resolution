@@ -4,7 +4,7 @@ MCP Resources: ArangoDB collection and cluster data exposed as resources.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict
+from typing import Dict
 
 from entity_resolution.mcp.connection import get_arango_hosts
 

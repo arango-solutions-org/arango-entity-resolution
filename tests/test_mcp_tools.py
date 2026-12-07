@@ -135,7 +135,8 @@ class TestPipelineStatus:
 
         assert result["collection"] == "companies"
         assert result["total_documents"] == 100
-        assert "edge_stats" in result
+        assert result["edge_stats"] == {"inferred_edges": 10, "avg_confidence": 0.9}
+        mock_count.assert_called_once_with(mock_db, edge_collection="companies_similarity_edges")
         assert "cluster_count" in result
 
 

@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 from arango import ArangoClient
 from entity_resolution.mcp.contracts import FindDuplicatesRequest
 from entity_resolution.mcp.connection import get_arango_hosts
-from entity_resolution.utils.pipeline_utils import count_inferred_edges, validate_edge_quality
+from entity_resolution.utils.pipeline_utils import count_inferred_edges
 
 ER_OPTIONS_SCHEMA_VERSION = "1.0"
 
@@ -1021,8 +1021,6 @@ def run_pipeline_status(
     edge_collection: str | None = None,
 ) -> Dict[str, Any]:
     """Return stats about a collection's current ER state."""
-    from entity_resolution.utils.pipeline_utils import count_inferred_edges, validate_edge_quality
-
     db = _get_db(host, port, username, password, database)
     edge_coll = edge_collection or f"{collection}_similarity_edges"
 
