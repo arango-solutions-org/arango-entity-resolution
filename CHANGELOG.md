@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `arango-er ui`, and every CLI command that connects, took about 18 seconds
+  to report a server that was not there: python-arango retries a failed
+  connection three times with 2 and 4 second backoffs, and its host resolver
+  repeats that three times. The CLI now makes one quick probe first (no
+  retries, a 3 second timeout) and reports an unreachable server at once;
+  `arango-er ui` against one now starts in a few seconds. A server that
+  answers, even with 401, is connected to as before, with the usual retries.
+
 ## [3.15.2] - 2026-12-07
 
 Releases now ship the Workbench's web frontend. No wheel or sdist through

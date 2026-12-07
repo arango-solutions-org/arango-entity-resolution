@@ -81,13 +81,23 @@ def _get_db_from_options(
     username: str | None,
     password: str | None,
 ):
-    """Connect using config defaults unless CLI overrides require a direct client."""
+    """Connect using config defaults unless CLI overrides require a direct client.
+
+    An unreachable server is reported at once (``check_reachable``), not after
+    python-arango's retries, which took about 18 seconds.
+    """
+    from entity_resolution.mcp.connection import check_reachable, get_arango_hosts
+
     args = _resolve_connection_args(database, host, port, username, password)
     if host is None and port is None and username is None and password is None:
+        # Probe the URL DatabaseManager connects to, which is built from the
+        # config's host and port, not from get_arango_hosts.
+        check_reachable(f"http://{args['host']}:{args['port']}")
         return get_database(args["database"])
 
-    from entity_resolution.mcp.connection import get_arango_hosts
-    client = ArangoClient(hosts=get_arango_hosts(args["host"], args["port"]))
+    hosts = get_arango_hosts(args["host"], args["port"])
+    check_reachable(hosts)
+    client = ArangoClient(hosts=hosts)
     db = client.db(args["database"], username=args["username"], password=args["password"])
     db.properties()
     return db
