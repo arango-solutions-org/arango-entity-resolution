@@ -14,6 +14,12 @@ export interface GoldenMergeResult extends GoldenRecordPreview {
 
 export interface GoldenProvenance {
   golden_record: Record<string, unknown>;
+  /** The record's own values, without the metadata stored beside them. */
+  fields?: Record<string, unknown>;
+  /** The survivorship engine's per-field provenance (`fieldProvenance`). */
+  field_provenance?: Record<string, FieldProvenance>;
+  /** Fields whose members disagreed. */
+  conflicts?: string[];
   source_records: Record<string, unknown>[];
   merged_keys: string[];
 }

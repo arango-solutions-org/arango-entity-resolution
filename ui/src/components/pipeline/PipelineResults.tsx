@@ -29,20 +29,24 @@ export function PipelineResults({ summary, collection: _collection }: PipelineRe
       ? (summary["result"] as Record<string, unknown>)
       : summary;
 
-  const runtime = getNumeric(summary, "total_runtime_seconds");
-  const clusters = getNumeric(
-    result,
-    "clusters_found",
-    "cluster_count",
-    "clusters",
-  );
-  const edges = getNumeric(result, "edges_created", "edge_count", "edges");
-  const candidates = getNumeric(
-    result,
-    "candidates_found",
-    "candidate_count",
-    "candidates",
-  );
+  // ConfigurableERPipeline.run() reports each stage under its own key
+  // (blocking, edges, clustering); the flat keys cover older run records.
+  const stage = (name: string) =>
+    typeof result[name] === "object" && result[name] !== null
+      ? (result[name] as Record<string, unknown>)
+      : {};
+  const runtime =
+    getNumeric(result, "total_runtime_seconds") ??
+    getNumeric(summary, "total_runtime_seconds");
+  const clusters =
+    getNumeric(stage("clustering"), "clusters_found") ??
+    getNumeric(result, "clusters_found", "cluster_count", "clusters");
+  const edges =
+    getNumeric(stage("edges"), "edges_created") ??
+    getNumeric(result, "edges_created", "edge_count", "edges");
+  const candidates =
+    getNumeric(stage("blocking"), "candidate_pairs") ??
+    getNumeric(result, "candidates_found", "candidate_count", "candidates");
 
   return (
     <div className="space-y-6">

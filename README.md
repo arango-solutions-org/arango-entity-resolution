@@ -75,6 +75,17 @@ for cluster in db.collection("entity_clusters").all():
 
 From here, point `collection_name` at your own data, choose a blocking strategy that suits it, and open the steward Workbench (`arango-er ui`) to review the results.
 
+### See the Workbench on demo data
+
+```bash
+pip install "arango-entity-resolution[ui]"
+arango-er demo --open
+```
+
+The demo resolves fictional company records from three systems (a CRM, billing and web sign-ups), each writing the same company its own way, and opens the steward Workbench on the result. It starts its own ArangoDB in Docker, reachable only from your machine. If [Ollama](https://ollama.com) is running, a local model checks the uncertain pairs; nothing leaves your machine. `--llm none` skips that step, and `--host`/`--port` use a server you already run instead of Docker. On a server, the demo uses a database of its own (`aer_demo`) and refuses one that holds anything else.
+
+The data includes companies that look alike but are different (Harbor Logistics Group and Harbor Freight Partners, in the same city), so the Workbench has suspect clusters to review and split.
+
 ### CLI
 
 ```bash

@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `arango-er demo` (also `arango-er-demo`) resolves fictional company records
+  from three systems, a CRM, billing and web sign-ups, and opens the steward
+  Workbench on the result. It starts its own ArangoDB in Docker, published
+  only on 127.0.0.1 with a random root password, or uses a server given by
+  `--host`/`--port`. On a server it uses a database of its own (`aer_demo`)
+  and refuses one that holds anything else. With Ollama running, a local
+  model checks the uncertain pairs (`--llm none` skips this; a hosted model
+  can be named, and then receives the demo's records). The data, loader and
+  resolver are in `entity_resolution.demo`.
+
+### Fixed
+
+- The Workbench's cluster page was blank for every cluster the pipeline made.
+  Its graph route read each edge's score from `confidence`, but pipeline
+  edges store it as `similarity`, so every score came back null and the page
+  crashed formatting it. The route now reads `similarity`, falling back to
+  `confidence` for edges `CrossCollectionMatchingService` wrote before 3.14.0.
+- A pipeline-built golden record's page listed no source records and showed
+  a dash in every Source column. The provenance route looked for members in
+  `_merged_keys`, which only the Workbench's own merges write, and the page
+  read a `provenance` field nothing writes. The route now finds members in
+  `memberKeys`/`memberIds` too, and returns the record's values apart from
+  its metadata (cluster id, member ids, run id), its `fieldProvenance`, and
+  the fields whose members disagreed. The page shows, per field, which record
+  the value came from, the rule that chose it, and how far the members agreed.
+- The dashboard's "Pending Reviews" always showed 0: it read a `pending` count
+  the review stats route did not return. The route now returns `pending`
+  (verdicts that decided neither match nor no_match) and `resolved`, and the
+  dashboard, the sidebar badge and the review page all use them. The badge
+  used to count every verdict.
+- The Workbench's run history showed a dash for the cluster count, and the
+  results card after a run showed no cluster or candidate counts: both read
+  flat keys, but a pipeline run reports each stage under its own key
+  (`clustering.clusters_found`, `blocking.candidate_pairs`).
+
+### Removed
+
+- The 2025 presentation demo: the `demo/` folder, `scripts/setup_demo_database.py`,
+  `scripts/demo_walkthrough.py`, `scripts/entity_resolution_demo.py`,
+  `scripts/focused_er_demo.py`, and `entity_resolution.demo.demo_manager` with
+  the package-level `get_demo_manager`, `run_presentation_demo` and
+  `run_automated_demo`. They used the pre-3.0 API, and the setup script did not
+  compile. `arango-er-demo` now runs the new demo.
+- `arango-er-mcp --demo` no longer looks for a server on `localhost:8529` with
+  an empty password and replaces an `er_demo` database it finds there. It
+  starts its own container, as `arango-er demo` does, published only on
+  127.0.0.1 with a random password rather than on every interface with a
+  fixed one, and loads the same data.
+
 ## [3.14.0] - 2026-12-05
 
 Cross-collection matching compares every source record, keeps one edge per

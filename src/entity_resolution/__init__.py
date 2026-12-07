@@ -101,11 +101,6 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "DEFAULT_DATABASE_CONFIG":     (".utils.constants",                  "DEFAULT_DATABASE_CONFIG"),
     "SIMILARITY_THRESHOLDS":       (".utils.constants",                  "SIMILARITY_THRESHOLDS"),
     "ALGORITHM_WEIGHTS":           (".utils.constants",                  "ALGORITHM_WEIGHTS"),
-
-    # Demo capabilities
-    "get_demo_manager":            (".demo",                             "get_demo_manager"),
-    "run_presentation_demo":       (".demo",                             "run_presentation_demo"),
-    "run_automated_demo":          (".demo",                             "run_automated_demo"),
 }
 
 
@@ -204,9 +199,4 @@ __all__ = [
     'DEFAULT_DATABASE_CONFIG',
     'SIMILARITY_THRESHOLDS',
     'ALGORITHM_WEIGHTS',
-
-    # Demo capabilities
-    'get_demo_manager',
-    'run_presentation_demo',
-    'run_automated_demo',
 ]

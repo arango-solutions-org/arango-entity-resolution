@@ -133,10 +133,16 @@ export function PipelineHistory({ limit = 5 }: PipelineHistoryProps) {
             const status = (r["status"] as string | undefined) ?? "unknown";
             const clusters = r["clusters_found"] ?? r["cluster_count"];
             const result = r["result"] as Record<string, unknown> | undefined;
+            // ConfigurableERPipeline.run() reports the count per stage, under
+            // result.clustering; the flat keys are kept for older run records.
+            const clustering = result?.["clustering"] as
+              | Record<string, unknown>
+              | undefined;
             const clustersFromResult =
               clusters ??
               (result
-                ? (result["clusters_found"] ??
+                ? (clustering?.["clusters_found"] ??
+                  result["clusters_found"] ??
                   result["cluster_count"])
                 : undefined);
 

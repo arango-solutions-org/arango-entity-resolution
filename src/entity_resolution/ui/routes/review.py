@@ -19,6 +19,9 @@ def _db(request: Request):
     return request.app.state.db
 
 
+_RESOLVED_DECISIONS = ("match", "no_match")
+
+
 def _feedback_collection(collection: str) -> str:
     return f"{collection}_llm_feedback"
 
@@ -81,10 +84,21 @@ async def verdict_stats(request: Request, collection: str) -> Dict[str, Any]:
     fb_coll = _feedback_collection(collection)
 
     if not db.has_collection(fb_coll):
-        return {"by_decision": [], "total": 0}
+        return {"by_decision": [], "total": 0, "pending": 0, "resolved": 0}
 
     store = FeedbackStore(db, collection=fb_coll)
-    return store.stats()
+    stats = store.stats()
+    # One definition of "pending" for every view: a verdict that decided
+    # neither match nor no_match. The dashboard read a `pending` key this route
+    # never returned, so its card always showed 0, while the sidebar badge
+    # counted every verdict and the review page derived its own count.
+    resolved = sum(
+        d.get("count", 0) for d in stats.get("by_decision", [])
+        if d.get("decision") in _RESOLVED_DECISIONS
+    )
+    stats["resolved"] = resolved
+    stats["pending"] = stats.get("total", 0) - resolved
+    return stats
 
 
 @router.get("/{collection}/pair/{key_a}/{key_b}")

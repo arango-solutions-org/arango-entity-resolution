@@ -2,19 +2,23 @@ import { useState, Fragment } from "react";
 import { AlertTriangle } from "lucide-react";
 import { ConflictResolver, type ConflictAlternative } from "./ConflictResolver";
 import { ScoreBadge } from "../shared/ScoreBadge";
+import { Badge } from "../shared/Badge";
+import type { ViewProvenance } from "../../lib/goldenProvenance";
 
 interface FieldEntry {
   field: string;
   value: unknown;
   source: string;
   confidence: number;
+  strategy?: string;
+  agreement?: string;
   hasConflict: boolean;
   alternatives?: ConflictAlternative[];
 }
 
 interface GoldenRecordViewProps {
   goldenRecord: Record<string, unknown>;
-  provenance?: Record<string, { source: string; confidence: number }>;
+  provenance?: Record<string, ViewProvenance>;
   conflicts?: string[];
   sources?: Record<string, unknown>[];
   onResolveConflict?: (
@@ -61,7 +65,7 @@ function buildAlternatives(
 
     alts.push({
       value: val,
-      source: String(src._source ?? src._key ?? "unknown"),
+      source: String(src.source ?? src._source ?? src._key ?? "unknown"),
       updatedAt: src._updated_at
         ? String(src._updated_at)
         : src.updated_at
@@ -92,6 +96,8 @@ export function GoldenRecordView({
         value,
         source: prov?.source ?? "—",
         confidence: prov?.confidence ?? 0,
+        strategy: prov?.strategy,
+        agreement: prov?.agreement,
         hasConflict: conflictSet.has(field),
         alternatives:
           conflictSet.has(field) && sources.length > 0
@@ -100,6 +106,11 @@ export function GoldenRecordView({
       };
     },
   );
+
+  // Show only the columns the provenance actually carries: the survivorship
+  // engine records a rule and an agreement count, never a confidence.
+  const showRule = entries.some((e) => e.strategy || e.agreement);
+  const showConfidence = entries.some((e) => e.confidence > 0);
 
   if (entries.length === 0) {
     return (
@@ -123,9 +134,16 @@ export function GoldenRecordView({
             <th className="px-4 py-3 text-left text-xs font-medium tracking-wider text-gray-500 dark:text-gray-400 uppercase">
               Source
             </th>
-            <th className="px-4 py-3 text-left text-xs font-medium tracking-wider text-gray-500 dark:text-gray-400 uppercase">
-              Confidence
-            </th>
+            {showRule && (
+              <th className="px-4 py-3 text-left text-xs font-medium tracking-wider text-gray-500 dark:text-gray-400 uppercase">
+                Rule
+              </th>
+            )}
+            {showConfidence && (
+              <th className="px-4 py-3 text-left text-xs font-medium tracking-wider text-gray-500 dark:text-gray-400 uppercase">
+                Confidence
+              </th>
+            )}
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200 dark:divide-gray-700 bg-white dark:bg-gray-800">
@@ -134,7 +152,7 @@ export function GoldenRecordView({
               <tr
                 className={
                   entry.hasConflict
-                    ? "cursor-pointer bg-amber-50/50 hover:bg-amber-50"
+                    ? "cursor-pointer bg-amber-50/50 hover:bg-amber-50 dark:bg-amber-900/20 dark:hover:bg-amber-900/30"
                     : "hover:bg-gray-50 dark:hover:bg-gray-700/50"
                 }
                 onClick={
@@ -162,13 +180,27 @@ export function GoldenRecordView({
                 <td className="whitespace-nowrap px-4 py-3 text-gray-600 dark:text-gray-300">
                   {entry.source}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  {entry.confidence > 0 ? (
-                    <ScoreBadge score={entry.confidence} />
-                  ) : (
-                    <span className="text-gray-400 dark:text-gray-500">—</span>
-                  )}
-                </td>
+                {showRule && (
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      {entry.strategy && <Badge variant="info">{entry.strategy}</Badge>}
+                      {entry.agreement && (
+                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                          {entry.agreement}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                )}
+                {showConfidence && (
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {entry.confidence > 0 ? (
+                      <ScoreBadge score={entry.confidence} />
+                    ) : (
+                      <span className="text-gray-400 dark:text-gray-500">—</span>
+                    )}
+                  </td>
+                )}
               </tr>
 
               {entry.hasConflict &&

@@ -43,7 +43,8 @@ export interface ClusterGraphNode {
 export interface ClusterGraphEdge {
   source: string;
   target: string;
-  similarity: number;
+  /** Null when the edge stores no score. */
+  similarity: number | null;
 }
 
 export interface ClusterGraph {

@@ -121,7 +121,7 @@ packages = ["src/entity_resolution"]
 
 [project.scripts]
 arango-er = "entity_resolution.cli:main"
-arango-er-demo = "entity_resolution.demo:run_presentation_demo"
+arango-er-demo = "entity_resolution.cli_demo:demo"
 arango-er-mcp = "entity_resolution.mcp.server:main"
 
 [project.urls]

@@ -5,10 +5,10 @@ import { EmptyState } from "../components/shared/EmptyState";
 import { useSelectedCollection } from "../contexts/CollectionContext";
 import { GoldenRecordView } from "../components/golden/GoldenRecordView";
 import { MergeStrategySelector } from "../components/golden/MergeStrategySelector";
+import { adaptFieldProvenance, type ViewProvenance } from "../lib/goldenProvenance";
 import {
   survivorshipPreview,
   applyGoldenRecord,
-  type FieldProvenance,
 } from "../api/golden";
 
 export function GoldenRecordsPage() {
@@ -21,7 +21,7 @@ export function GoldenRecordsPage() {
   const [saved, setSaved] = useState(false);
   const [preview, setPreview] = useState<{
     fields: Record<string, unknown>;
-    provenance: Record<string, { source: string; confidence: number }>;
+    provenance: Record<string, ViewProvenance>;
     conflicts: string[];
     sources: Record<string, unknown>[];
     memberKeys: string[];
@@ -55,14 +55,7 @@ export function GoldenRecordsPage() {
         parsedKeys,
         strategy,
       );
-      // Adapt engine provenance ({chosenFrom, strategy, ...}) to the view's
-      // {source, confidence} shape.
-      const prov: Record<string, { source: string; confidence: number }> = {};
-      for (const [f, p] of Object.entries(
-        (result.provenance ?? {}) as Record<string, FieldProvenance>,
-      )) {
-        prov[f] = { source: p.chosenFrom, confidence: 0 };
-      }
+      const prov = adaptFieldProvenance(result.provenance, result.sources ?? []);
       setPreview({
         fields: { ...result.golden_record },
         provenance: prov,
