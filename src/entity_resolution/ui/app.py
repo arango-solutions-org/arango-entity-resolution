@@ -30,6 +30,20 @@ from .routes import (
 
 _STATIC_DIR = Path(__file__).parent / "static"
 
+#: Shown when this installation has no built Workbench: the API still runs,
+#: but there is no page to serve.
+FRONTEND_MISSING = (
+    "This installation has no Workbench frontend, so there is no page to show; "
+    "the API under /api still works. Releases from 3.15.2 include it: upgrade "
+    "with pip install -U \"arango-entity-resolution[ui]\". In a source checkout, "
+    "build it with: cd ui && npm ci && npm run build"
+)
+
+
+def frontend_installed(static_dir: Optional[Path] = None) -> bool:
+    """Whether the built Workbench is present to serve."""
+    return ((static_dir or _STATIC_DIR) / "index.html").is_file()
+
 
 def create_app(
     db: Any,
@@ -211,5 +225,11 @@ def create_app(
             if index.is_file():
                 return FileResponse(index)
             return JSONResponse({"detail": "Not found"}, status_code=404)
+    else:
+        # No wheel through 3.15.1 shipped the frontend, and a visitor got a bare
+        # {"detail": "Not found"} at the address the CLI printed.
+        @app.get("/", include_in_schema=False)
+        async def frontend_missing() -> JSONResponse:
+            return JSONResponse({"detail": FRONTEND_MISSING}, status_code=404)
 
     return app

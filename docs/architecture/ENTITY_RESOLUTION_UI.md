@@ -732,7 +732,7 @@ ui = [
 ]
 ```
 
-The built React assets are included in the sdist/wheel under `src/entity_resolution/ui/static/`. The `ui/` frontend source directory is excluded from the published package (listed in `MANIFEST.in` exclude).
+The built React assets ship in the wheel and sdist under `src/entity_resolution/ui/static/`, from 3.15.2. That directory is gitignored, so `pyproject.toml` names it as a hatch `artifacts` entry for both targets; the `ui/` source is not in the sdist's `include` list. The publish workflow builds the frontend before `python -m build`, and `scripts/check_dist_contents.py` refuses to upload a wheel or sdist without `index.html` and its JavaScript. No release through 3.15.1 contained the frontend: from PyPI, `arango-er ui` served no page.
 
 ### Build Pipeline
 
@@ -746,8 +746,10 @@ cd ui && npm run build                  # Outputs to src/entity_resolution/ui/st
 pip install -e ".[ui]"                  # Install with UI extra
 arango-er ui                            # Serves bundled assets on :8787
 
-# CI
-npm run build && python -m build        # Build wheel with assets included
+# Release (what .github/workflows/publish.yml runs)
+cd ui && npm ci && npm run build && cd ..
+python -m build
+python scripts/check_dist_contents.py dist   # fails if the frontend is missing
 ```
 
 ### Docker

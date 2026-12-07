@@ -778,8 +778,11 @@ def _serve_ui(
     default_collection: str | None = None,
 ) -> None:
     """Serve the Workbench on ``db``. Shared by ``ui`` and ``demo``."""
-    from entity_resolution.ui.app import create_app
+    from entity_resolution.ui.app import FRONTEND_MISSING, create_app, frontend_installed
     import uvicorn
+
+    if not frontend_installed():
+        click.echo(click.style(f"Warning: {FRONTEND_MISSING}", fg="yellow"), err=True)
 
     import os as _os
     alias_env = _os.getenv("ARANGO_COLLECTION_ALIASES", "").strip()
