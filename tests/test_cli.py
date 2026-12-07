@@ -185,8 +185,12 @@ def test_get_db_from_options_uses_direct_client_for_overrides(monkeypatch: pytes
             return FakeDB()
 
     monkeypatch.setattr(cli_module, "ArangoClient", FakeClient)
+    # The reachability probe is a network call too; record what it was asked.
+    import entity_resolution.mcp.connection as connection
+    monkeypatch.setattr(connection, "check_reachable", lambda hosts: captured.setdefault("probed", hosts))
 
     db = cli_module._get_db_from_options("mydb", "example", 1234, "alice", "secret")
+    assert captured["probed"] == "http://example:1234"  # the URL it then connects to
     assert isinstance(db, FakeDB)
     assert captured["hosts"] == "http://example:1234"
     assert captured["database"] == "mydb"
