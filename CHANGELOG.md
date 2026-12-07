@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.0] - 2026-12-07
+
+`arango-er demo` resolves fictional company records from three systems and
+opens the steward Workbench on the result. Running it exposed four Workbench
+pages that read fields the pipeline never writes; they are fixed. The 2025
+presentation demo is removed.
+
 ### Added
 
 - `arango-er demo` (also `arango-er-demo`) resolves fictional company records
