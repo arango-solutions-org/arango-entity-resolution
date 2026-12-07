@@ -42,9 +42,9 @@ export function Sidebar() {
   const { data: collections } = useCollections();
   const { data: reviewStats } = useReviewStats(selectedCollection);
 
-  // The feedback store tracks decided verdicts, not a pending queue, so the
-  // badge reflects the total number of recorded verdicts for the collection.
-  const pendingCount = reviewStats?.total ?? 0;
+  // The same "pending" the dashboard and the review page show: verdicts that
+  // decided neither match nor no_match. The badge used to count every verdict.
+  const pendingCount = reviewStats?.pending ?? 0;
 
   return (
     <aside className="flex h-screen w-60 flex-col border-r border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900">

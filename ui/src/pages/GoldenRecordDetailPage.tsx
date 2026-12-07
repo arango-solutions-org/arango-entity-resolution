@@ -4,7 +4,7 @@ import { ArrowLeft, Trophy } from "lucide-react";
 import { getGoldenRecord, getProvenance } from "../api/golden";
 import { GoldenRecordView } from "../components/golden/GoldenRecordView";
 import { SourceRecords } from "../components/golden/SourceRecords";
-import { ProvenanceTable } from "../components/golden/ProvenanceTable";
+import { adaptFieldProvenance } from "../lib/goldenProvenance";
 import { LoadingSpinner } from "../components/shared/LoadingSpinner";
 import { EmptyState } from "../components/shared/EmptyState";
 
@@ -61,34 +61,28 @@ export function GoldenRecordDetailPage() {
     );
   }
 
-  const provenanceData = provenanceQuery.data as
-    | {
-        golden_record?: Record<string, unknown>;
-        source_records?: Record<string, unknown>[];
-        merged_keys?: string[];
-      }
-    | Record<string, unknown>[]
-    | undefined;
-
-  const sourceRecords = Array.isArray(provenanceData)
-    ? provenanceData
-    : provenanceData?.source_records ?? [];
-
-  const provenance = (goldenRecord.provenance ?? {}) as Record<
-    string,
-    { source: string; confidence: number }
-  >;
+  const provenanceData = provenanceQuery.data;
+  const sourceRecords = provenanceData?.source_records ?? [];
 
   const raw = goldenRecord as unknown as Record<string, unknown>;
-  const { _key: _k, _id, _rev, _merged_keys, _strategy, provenance: _p, ...recordFields } =
-    raw as Record<string, unknown> & {
-      _key?: string;
-      _id?: string;
-      _rev?: string;
-      _merged_keys?: string[];
-      _strategy?: string;
-      provenance?: Record<string, { source: string; confidence: number }>;
-    };
+  const {
+    _key: _k,
+    _id,
+    _rev,
+    _merged_keys,
+    _strategy,
+    provenance: _p,
+    ...rawFields
+  } = raw as Record<string, unknown> & { _strategy?: string };
+  // The provenance route separates the record's values from the metadata the
+  // persistence service stores beside them (cluster id, member ids, run id).
+  const recordFields = provenanceData?.fields ?? rawFields;
+  const provenance = adaptFieldProvenance(
+    provenanceData?.field_provenance,
+    sourceRecords,
+  );
+  const strategy = _strategy ?? (raw.mergeStrategy as string | undefined);
+  const title = typeof recordFields.name === "string" ? recordFields.name : key;
 
   return (
     <div className="space-y-6">
@@ -101,11 +95,12 @@ export function GoldenRecordDetailPage() {
         </Link>
         <div>
           <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-            Golden Record — {key}
+            Golden Record — {title}
           </h1>
           <p className="text-sm text-gray-500 dark:text-gray-400">
             Collection: {collection}
-            {_strategy && <> · Strategy: {_strategy}</>}
+            {strategy && <> · Strategy: {strategy}</>}
+            {title !== key && <> · Key: {key}</>}
           </p>
         </div>
       </div>
@@ -117,7 +112,8 @@ export function GoldenRecordDetailPage() {
         <GoldenRecordView
           goldenRecord={recordFields}
           provenance={provenance}
-          sources={sourceRecords as Record<string, unknown>[]}
+          conflicts={provenanceData?.conflicts ?? []}
+          sources={sourceRecords}
         />
       </section>
 
@@ -126,28 +122,7 @@ export function GoldenRecordDetailPage() {
           <h2 className="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
             Source Records ({sourceRecords.length})
           </h2>
-          <SourceRecords
-            sourceRecords={
-              sourceRecords as {
-                source?: string;
-                record_key?: string;
-                _key?: string;
-                _source?: string;
-                ingested_at?: string;
-                confidence?: number;
-                original_record?: Record<string, unknown>;
-              }[]
-            }
-          />
-        </section>
-      )}
-
-      {Object.keys(provenance).length > 0 && (
-        <section>
-          <h2 className="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
-            Field Provenance
-          </h2>
-          <ProvenanceTable provenance={provenance} />
+          <SourceRecords sourceRecords={sourceRecords} />
         </section>
       )}
     </div>

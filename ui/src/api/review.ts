@@ -50,6 +50,10 @@ export interface ReviewDecisionCount {
 export interface ReviewStats {
   by_decision: ReviewDecisionCount[];
   total: number;
+  /** Verdicts that decided neither match nor no_match. */
+  pending?: number;
+  /** Verdicts that decided match or no_match. */
+  resolved?: number;
 }
 
 export interface ReviewPairDetail {

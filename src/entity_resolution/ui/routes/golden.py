@@ -303,7 +303,20 @@ async def golden_provenance(
     if golden_doc is None:
         raise HTTPException(status_code=404, detail=f"Golden record '{entity_key}' not found")
 
-    merged_keys = golden_doc.get("_merged_keys", [])
+    from entity_resolution.services.golden_record_persistence_service import (
+        GOLDEN_METADATA_FIELDS,
+        SYSTEM_FIELDS,
+    )
+
+    # The Workbench's merge and apply routes record members in `_merged_keys`;
+    # GoldenRecordPersistenceService, which builds every pipeline golden
+    # record, records them in `memberKeys`/`memberIds`. Reading only
+    # `_merged_keys` listed no source records for any pipeline-built record.
+    merged_keys = (
+        golden_doc.get("_merged_keys")
+        or golden_doc.get("memberKeys")
+        or [str(i).split("/", 1)[-1] for i in golden_doc.get("memberIds") or []]
+    )
     source_docs: List[Dict[str, Any]] = []
     if db.has_collection(collection):
         coll = db.collection(collection)
@@ -312,8 +325,24 @@ async def golden_provenance(
             if doc is not None:
                 source_docs.append(doc)
 
+    # The record's own values, without the metadata the persistence service
+    # stores beside them, so a reader can show one without the other.
+    fields = {
+        k: v
+        for k, v in golden_doc.items()
+        if k not in SYSTEM_FIELDS and k not in GOLDEN_METADATA_FIELDS and not k.startswith("_")
+    }
+    field_provenance = golden_doc.get("fieldProvenance") or {}
+    conflicts = sorted(
+        f for f, p in field_provenance.items()
+        if isinstance(p, dict) and (p.get("distinctValues") or 1) > 1
+    )
+
     return {
         "golden_record": golden_doc,
+        "fields": fields,
+        "field_provenance": field_provenance,
+        "conflicts": conflicts,
         "source_records": source_docs,
         "merged_keys": merged_keys,
     }

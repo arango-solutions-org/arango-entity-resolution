@@ -729,8 +729,8 @@ def main() -> None:
         "--demo",
         action="store_true",
         help=(
-            "Run in demo mode: start ArangoDB (Docker if needed), load sample data, "
-            "run the ER pipeline, print Claude Desktop config, then start the MCP server."
+            "Run in demo mode: start ArangoDB in Docker, load and resolve the demo's "
+            "company data, print Claude Desktop config, then start the MCP server."
         ),
     )
     args = parser.parse_args()

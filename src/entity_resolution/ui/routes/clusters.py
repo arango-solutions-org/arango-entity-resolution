@@ -204,6 +204,10 @@ async def cluster_graph(
 
     edges: List[Dict[str, Any]] = []
     if db.has_collection(edge_coll) and member_ids:
+        # The pipeline's SimilarityEdgeService stores the score as `similarity`;
+        # CrossCollectionMatchingService stored it only as `confidence` before
+        # 3.14.0. This route read only `confidence` through 3.14.0, so every
+        # pipeline edge came back null and the cluster page crashed.
         cursor = db.aql.execute(
             """
             FOR e IN @@ec
@@ -211,7 +215,7 @@ async def cluster_graph(
                 RETURN {
                     source: e._from,
                     target: e._to,
-                    similarity: e.confidence,
+                    similarity: NOT_NULL(e.similarity, e.confidence),
                     method: e.method
                 }
             """,

@@ -29,7 +29,7 @@ pip install "arango-entity-resolution[ml]"
 | Command | Purpose |
 |---------|---------|
 | `arango-er` | Run pipelines and use the current CLI surface |
-| `arango-er-demo` | Launch the interactive demo |
+| `arango-er-demo` | Same as `arango-er demo`: resolve fictional multi-source company data and open the steward Workbench on it |
 | `arango-er-mcp` | Start the MCP server |
 
 ---

@@ -19,7 +19,7 @@ interface GraphNodeData {
 interface GraphEdgeData {
   source: string;
   target: string;
-  similarity: number;
+  similarity: number | null;
   method?: string;
 }
 
@@ -59,14 +59,16 @@ function getNodeColor(data: Record<string, unknown>): string {
   return "#e5e7eb";
 }
 
-function getEdgeColor(similarity: number): string {
+function getEdgeColor(similarity: number | null): string {
+  // An edge with no stored score is drawn, but neutral rather than "weak".
+  if (similarity == null) return "#9ca3af";
   if (similarity >= 0.8) return "#22c55e";
   if (similarity >= 0.55) return "#f59e0b";
   return "#ef4444";
 }
 
-function getEdgeWidth(similarity: number): number {
-  return 1 + similarity * 3;
+function getEdgeWidth(similarity: number | null): number {
+  return 1 + (similarity ?? 0) * 3;
 }
 
 function getNodeLabel(node: GraphNodeData): React.ReactNode {
@@ -133,7 +135,7 @@ export function ClusterGraph({
         id: `e-${i}`,
         source: ge.source,
         target: ge.target,
-        label: ge.similarity.toFixed(2),
+        label: ge.similarity != null ? ge.similarity.toFixed(2) : "",
         style: {
           stroke: getEdgeColor(ge.similarity),
           strokeWidth: getEdgeWidth(ge.similarity),

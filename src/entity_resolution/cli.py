@@ -726,8 +726,8 @@ def ui(database, host, port, username, password, serve_port, serve_host, auto_op
             err=True,
         )
     try:
-        from entity_resolution.ui.app import create_app
-        import uvicorn
+        import entity_resolution.ui.app  # noqa: F401
+        import uvicorn  # noqa: F401
     except ImportError:
         click.echo(
             click.style(
@@ -754,6 +754,28 @@ def ui(database, host, port, username, password, serve_port, serve_host, auto_op
     except Exception as e:
         click.echo(click.style(f"Warning: Could not connect to ArangoDB: {e}", fg="yellow"), err=True)
         click.echo(click.style("Starting UI without database — API calls will return errors until a connection is available.", fg="yellow"))
+
+    _serve_ui(
+        db, conn_params, serve_host=serve_host, serve_port=serve_port, auto_open=auto_open,
+        dev=dev, readonly=readonly, auth_token=auth_token, rate_limit=rate_limit,
+    )
+
+
+def _serve_ui(
+    db: Any,
+    conn_params: Dict[str, Any],
+    *,
+    serve_host: str,
+    serve_port: int,
+    auto_open: bool = False,
+    dev: bool = False,
+    readonly: bool = False,
+    auth_token: str | None = None,
+    rate_limit: int | None = None,
+) -> None:
+    """Serve the Workbench on ``db``. Shared by ``ui`` and ``demo``."""
+    from entity_resolution.ui.app import create_app
+    import uvicorn
 
     import os as _os
     alias_env = _os.getenv("ARANGO_COLLECTION_ALIASES", "").strip()
@@ -801,3 +823,4 @@ if __name__ == '__main__':
 # The runtime-health / runtime-quality commands live in cli_runtime; importing
 # it registers them on `main`. At the end, because it imports names from here.
 from . import cli_runtime  # noqa: E402,F401
+from . import cli_demo  # noqa: E402,F401

@@ -1,24 +1,34 @@
-"""
-Entity Resolution Demo Module
+"""A demo of entity resolution on fictional multi-source company data.
 
-Provides unified demo management and presentation capabilities
-for entity resolution demonstrations.
+``arango-er demo`` loads the data into a database of its own, resolves it, and
+opens the Workbench on the result. See :mod:`.runner` and :mod:`.dataset`.
 """
 
-from .demo_manager import (
-    BaseDemoManager,
-    PresentationDemoManager,
-    AutomatedDemoManager,
-    get_demo_manager,
-    run_presentation_demo,
-    run_automated_demo
+from .dataset import LOOKALIKES, SINGLETONS, demo_ground_truth, demo_records
+from .runner import (
+    DEMO_DATABASE,
+    DEMO_MARKER,
+    check_demo_database,
+    demo_pipeline_config,
+    detect_ollama_model,
+    load_demo,
+    pin_connection_env,
+    resolve_demo,
+    start_demo_container,
 )
 
 __all__ = [
-    'BaseDemoManager',
-    'PresentationDemoManager', 
-    'AutomatedDemoManager',
-    'get_demo_manager',
-    'run_presentation_demo',
-    'run_automated_demo'
+    "DEMO_DATABASE",
+    "DEMO_MARKER",
+    "LOOKALIKES",
+    "SINGLETONS",
+    "check_demo_database",
+    "demo_ground_truth",
+    "demo_pipeline_config",
+    "demo_records",
+    "detect_ollama_model",
+    "load_demo",
+    "pin_connection_env",
+    "resolve_demo",
+    "start_demo_container",
 ]
