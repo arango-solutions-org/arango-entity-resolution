@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.3] - 2026-12-07
+
+`arango-er ui` and the other CLI commands report an unreachable ArangoDB at
+once instead of after about 18 seconds of retries.
+
 ### Fixed
 
 - `arango-er ui`, and every CLI command that connects, took about 18 seconds
