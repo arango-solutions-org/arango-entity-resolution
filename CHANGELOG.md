@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The pre-push hook's full test run (`scripts/run_tests_with_temp_arango.sh`)
+  ran whichever `pytest` came first on PATH, which can lack the project's
+  dependencies; it now uses the repository's `.venv` (or `PYTHON_BIN`) and
+  stops with an install hint when that has no pytest. Its temporary ArangoDB
+  is published on 127.0.0.1 only, and the integration fixture now uses it
+  through `ARANGO_TEST_*` instead of starting a second container.
+
 ## [3.15.0] - 2026-12-07
 
 `arango-er demo` resolves fictional company records from three systems and
