@@ -19,9 +19,6 @@ def _db(request: Request):
     return request.app.state.db
 
 
-_RESOLVED_DECISIONS = ("match", "no_match")
-
-
 def _feedback_collection(collection: str) -> str:
     return f"{collection}_llm_feedback"
 
@@ -87,18 +84,9 @@ async def verdict_stats(request: Request, collection: str) -> Dict[str, Any]:
         return {"by_decision": [], "total": 0, "pending": 0, "resolved": 0}
 
     store = FeedbackStore(db, collection=fb_coll)
-    stats = store.stats()
-    # One definition of "pending" for every view: a verdict that decided
-    # neither match nor no_match. The dashboard read a `pending` key this route
-    # never returned, so its card always showed 0, while the sidebar badge
-    # counted every verdict and the review page derived its own count.
-    resolved = sum(
-        d.get("count", 0) for d in stats.get("by_decision", [])
-        if d.get("decision") in _RESOLVED_DECISIONS
-    )
-    stats["resolved"] = resolved
-    stats["pending"] = stats.get("total", 0) - resolved
-    return stats
+    # One definition of "pending" for every view (dashboard, sidebar badge,
+    # review page): model verdicts no person has confirmed or corrected.
+    return {**store.stats(), **store.review_counts()}
 
 
 @router.get("/{collection}/pair/{key_a}/{key_b}")
@@ -349,11 +337,25 @@ async def export_verdicts_csv(
 async def optimize_thresholds(
     request: Request, collection: str
 ) -> Dict[str, Any]:
-    """Trigger threshold optimization using stored feedback."""
-    from entity_resolution.reasoning.feedback import (
-        AdaptiveLLMVerifier,
-        FeedbackStore,
-        ThresholdOptimizer,
+    """Choose the review band from people's verdicts, and use it on the next run.
+
+    Through 3.15.0 this fitted a band to every stored verdict, the model's own
+    included, so it tuned the band to agree with the model it routes pairs to;
+    and it saved nothing, so the button changed nothing. It now derives the
+    band with :func:`select_review_band` from human verdicts only (the
+    narrowest band holding 80% of the matcher's errors among them), declines
+    with a reason when there are too few, and otherwise writes the band into
+    the latest pipeline run's config.
+    """
+    from entity_resolution.learning.review_band import (
+        labelled_scores_from_feedback,
+        select_review_band,
+    )
+    from entity_resolution.reasoning.feedback import FeedbackStore
+    from entity_resolution.ui.routes.metrics import (
+        latest_run_for_collection,
+        persist_run_thresholds,
+        run_thresholds,
     )
     from entity_resolution.utils.validation import validate_collection_name
 
@@ -362,39 +364,59 @@ async def optimize_thresholds(
 
     validate_collection_name(collection)
     db = _db(request)
+    run = latest_run_for_collection(db, collection)
+    from entity_resolution.utils.constants import DEFAULT_SIMILARITY_THRESHOLD
+
+    # The threshold the matcher decides at: errors are judged against it.
+    threshold = (run_thresholds(run)["threshold"] if run else None) or DEFAULT_SIMILARITY_THRESHOLD
     fb_coll = _feedback_collection(collection)
-
-    if not db.has_collection(fb_coll):
-        return {"optimized": False, "reason": "No feedback collection found"}
-
-    store = FeedbackStore(db, collection=fb_coll)
-    optimizer = ThresholdOptimizer(store)
-    return optimizer.optimize()
+    scores, labels = (
+        labelled_scores_from_feedback(FeedbackStore(db, collection=fb_coll))
+        if db.has_collection(fb_coll) else ({}, {})
+    )
+    selection = select_review_band(scores, labels, threshold)
+    result: Dict[str, Any] = {
+        **selection.to_dict(),
+        "human_verdicts": len(labels),
+        "match_threshold": threshold,
+        "applied": False,
+        "run_id": run["_key"] if run else None,
+    }
+    if selection.method != "labelled_errors":
+        return result
+    if run is None:
+        result["warning"] = "No pipeline run found to apply the band to. Run a pipeline first."
+        return result
+    persist_run_thresholds(
+        db, request, collection, run, low=selection.low, high=selection.high,
+        action="optimize_review_band",
+    )
+    result["applied"] = True
+    return result
 
 
 @router.get("/{collection}/thresholds")
 async def current_thresholds(
     request: Request, collection: str
 ) -> Dict[str, Any]:
-    """Return current low/high thresholds from the most recent optimization."""
-    from entity_resolution.reasoning.feedback import FeedbackStore, ThresholdOptimizer
+    """The review band the next pipeline run will use, and where it came from.
+
+    ``source`` is ``configured`` when the latest run's config sets the band
+    (Optimize Thresholds or the Threshold Tuner wrote it, or the config did),
+    else ``default``: the unmeasured 0.55-0.80. Through 3.15.0 this re-fitted a
+    band from stored verdicts on every call and reported that, though no run
+    ever used it.
+    """
+    from entity_resolution.learning.review_band import DEFAULT_REVIEW_BAND
+    from entity_resolution.ui.routes.metrics import latest_run_for_collection, run_thresholds
     from entity_resolution.utils.validation import validate_collection_name
 
     validate_collection_name(collection)
     db = _db(request)
-    fb_coll = _feedback_collection(collection)
-
-    if not db.has_collection(fb_coll):
-        from entity_resolution.learning.review_band import DEFAULT_REVIEW_BAND
-
-        return {"low_threshold": DEFAULT_REVIEW_BAND[0], "high_threshold": DEFAULT_REVIEW_BAND[1], "source": "default"}
-
-    store = FeedbackStore(db, collection=fb_coll)
-    optimizer = ThresholdOptimizer(store)
-    result = optimizer.optimize()
-    return {
-        "low_threshold": result["low_threshold"],
-        "high_threshold": result["high_threshold"],
-        "source": "optimized" if result.get("optimized") else "default",
-        "sample_count": result.get("sample_count", 0),
-    }
+    run = latest_run_for_collection(db, collection)
+    configured = run_thresholds(run) if run else {}
+    low, high = configured.get("low_threshold"), configured.get("high_threshold")
+    if low is None or high is None:
+        return {"low_threshold": DEFAULT_REVIEW_BAND[0], "high_threshold": DEFAULT_REVIEW_BAND[1],
+                "source": "default", "run_id": run["_key"] if run else None}
+    return {"low_threshold": low, "high_threshold": high, "source": "configured", "run_id": run["_key"]}

@@ -11,7 +11,9 @@ import {
 import { useReviewQueue, useReviewStats, useBatchVerdict } from "../../hooks/useReview";
 import {
   reviewCsvUrl,
+  toPairView,
   type ReviewFilters as ReviewFiltersType,
+  type StoredVerdict,
 } from "../../api/review";
 import { LoadingSpinner } from "../shared/LoadingSpinner";
 import { EmptyState } from "../shared/EmptyState";
@@ -25,25 +27,10 @@ interface ReviewQueueProps {
 
 const PAGE_SIZE = 10;
 
-interface RawVerdict {
-  key_a: string;
-  key_b: string;
-  score: number;
-  decision?: string;
-  status?: string;
-  source?: string;
-  reviewer?: string;
-  ts?: number;
-  llm_verdict?: string;
-  llm_confidence?: number;
-  confidence?: number;
-  field_scores?: Record<string, number>;
-}
-
 interface QueueRawResponse {
-  pairs?: RawVerdict[];
-  verdicts?: RawVerdict[];
-  items?: RawVerdict[];
+  pairs?: StoredVerdict[];
+  verdicts?: StoredVerdict[];
+  items?: StoredVerdict[];
   total?: number;
   offset?: number;
   limit?: number;
@@ -55,7 +42,10 @@ export function ReviewQueue({ collection }: ReviewQueueProps) {
   const [status, setStatus] = useState("");
   const [minScore, setMinScore] = useState("");
   const [maxScore, setMaxScore] = useState("");
-  const [source, setSource] = useState("");
+  // Open on what needs a person: model verdicts nobody has confirmed, most
+  // likely matches first. It opened on every verdict, lowest score first, so
+  // the first pairs a reviewer saw were the model's clearest rejections.
+  const [source, setSource] = useState("llm");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -66,6 +56,8 @@ export function ReviewQueue({ collection }: ReviewQueueProps) {
     if (minScore) f.min_score = parseFloat(minScore);
     if (maxScore) f.max_score = parseFloat(maxScore);
     if (source) f.source = source;
+    f.sort_by = "score";
+    f.sort_order = "desc";
     f.offset = page * PAGE_SIZE;
     f.limit = PAGE_SIZE;
     return f as unknown as ReviewFiltersType;
@@ -79,17 +71,7 @@ export function ReviewQueue({ collection }: ReviewQueueProps) {
   const items = raw?.pairs ?? raw?.verdicts ?? raw?.items ?? [];
   const total = raw?.total ?? 0;
 
-  const pairs = items.map((v) => ({
-    key_a: v.key_a,
-    key_b: v.key_b,
-    score: v.score ?? 0,
-    status: v.status ?? v.decision ?? "pending",
-    llm_verdict: v.llm_verdict,
-    llm_confidence: v.llm_confidence ?? v.confidence,
-    source: v.source,
-    reviewer: v.reviewer,
-    ts: v.ts,
-  }));
+  const pairs = items.map(toPairView);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

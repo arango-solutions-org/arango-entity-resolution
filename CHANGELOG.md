@@ -7,8 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `arango-er ui --collection NAME` opens the Workbench on that collection
+  when the browser has none selected, and `arango-er demo` opens on its
+  `companies` data. A first visit used to start with no collection and every
+  page empty, which read as "not connected". `/api/health` reports it as
+  `default_collection`.
+
 ### Fixed
 
+- The review queue showed no verdict on any pair. The card read the model's
+  decision from `llm_verdict`, which nothing writes (the store records
+  `decision` and `source`), so a pair the model had rejected looked like a
+  proposed match. The card now shows the model's or the reviewer's verdict,
+  and the model's reasoning, which `FeedbackStore` now stores (it was
+  discarded). Its score is the one the pair was judged at; it showed a
+  re-score with default weights, so a pair sent to the model from inside the
+  band could read 0.88.
+- The review queue opened on every verdict, lowest score first, so the first
+  pairs were the model's clearest rejections. It now opens on model verdicts
+  no person has reviewed, highest score first.
+- "Pending" counts model verdicts no person has confirmed or corrected, and
+  "resolved" counts human verdicts, on the dashboard, the sidebar badge and
+  the review page (`FeedbackStore.review_counts`). In 3.15.0 pending meant
+  "decided neither match nor no_match"; only decisive verdicts are stored, so
+  it was always 0.
+- Optimize Thresholds fitted the review band to every stored verdict, the
+  model's own included, so it tuned the band to agree with the model it
+  routes pairs to; and it saved nothing. It now chooses the band with
+  `select_review_band` from human verdicts only, declines with the reason
+  when fewer than 20 of them are matcher errors, and otherwise writes the
+  band into the latest pipeline run's config, audited. The banner shows the
+  band the next run will use and whether it is the unmeasured default.
+- The Threshold Tuner's apply answered 404 for every run made from a real
+  config: it looked for the collection under `collection`, and the config
+  loader reads `collection_name`. The pipeline page's config summary read the
+  same wrong key, and its paste box suggested it.
 - The pre-push hook's full test run (`scripts/run_tests_with_temp_arango.sh`)
   ran whichever `pytest` came first on PATH, which can lack the project's
   dependencies; it now uses the repository's `.venv` (or `PYTHON_BIN`) and

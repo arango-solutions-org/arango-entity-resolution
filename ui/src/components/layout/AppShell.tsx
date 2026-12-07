@@ -1,7 +1,6 @@
 import { Outlet, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { Sun, Moon } from "lucide-react";
-import { fetchApi } from "../../api/client";
+import { useHealth } from "../../hooks/useHealth";
 import { useTheme } from "../../hooks/useTheme";
 import { AuthTokenControl } from "./AuthTokenControl";
 import { Sidebar } from "./Sidebar";
@@ -20,23 +19,12 @@ const pageTitles: Record<string, string> = {
   "/export": "Export",
 };
 
-interface HealthResponse {
-  status: string;
-  version: string;
-  database_connected: boolean;
-  auth_required: boolean;
-}
 
 export function AppShell() {
   const location = useLocation();
   const { theme, toggle } = useTheme();
 
-  const health = useQuery({
-    queryKey: ["health"],
-    queryFn: () => fetchApi<HealthResponse>("/api/health"),
-    retry: false,
-    refetchInterval: 30_000,
-  });
+  const health = useHealth();
 
   const dbConnected = health.data?.database_connected ?? true;
   const serverDown = health.isError;

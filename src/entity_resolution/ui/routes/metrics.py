@@ -116,8 +116,13 @@ async def boundary_pairs(
     return {"pairs": service.boundary_pairs(score, window=window, limit=limit)}
 
 
-def _latest_run_for_collection(db, collection: str) -> Optional[Dict[str, Any]]:
-    """Most recent er_pipeline_runs doc whose config targets ``collection``."""
+def latest_run_for_collection(db, collection: str) -> Optional[Dict[str, Any]]:
+    """Most recent er_pipeline_runs doc whose config targets ``collection``.
+
+    The config loader reads the collection from ``collection_name``; this
+    matched only ``collection`` through 3.15.0, so it found no run made from a
+    real config and the Threshold Tuner's apply always answered 404.
+    """
     if not db.has_collection(_RUNS_COLLECTION):
         return None
     cursor = db.aql.execute(
@@ -127,9 +132,58 @@ def _latest_run_for_collection(db, collection: str) -> Optional[Dict[str, Any]]:
     for run in cursor:
         cfg = run.get("config") or {}
         er = cfg.get("entity_resolution", cfg)
-        if isinstance(er, dict) and er.get("collection") == collection:
+        if isinstance(er, dict) and collection in (er.get("collection_name"), er.get("collection")):
             return run
     return None
+
+
+def run_thresholds(run: Dict[str, Any]) -> Dict[str, Any]:
+    """The match threshold and review band a run's config sets (None if unset)."""
+    cfg = run.get("config") or {}
+    er = cfg.get("entity_resolution", cfg)
+    return {
+        "threshold": (er.get("similarity") or {}).get("threshold"),
+        "low_threshold": (er.get("active_learning") or {}).get("low_threshold"),
+        "high_threshold": (er.get("active_learning") or {}).get("high_threshold"),
+    }
+
+
+def persist_run_thresholds(
+    db, request: Request, collection: str, run: Dict[str, Any], *,
+    threshold: Optional[float] = None, low: Optional[float] = None,
+    high: Optional[float] = None, action: str = "apply_threshold",
+) -> Dict[str, Any]:
+    """Write thresholds into a run's config, so the next run from it uses them.
+
+    Audited. Shared by the Threshold Tuner's apply and the review page's
+    Optimize Thresholds. Returns the thresholds after the write.
+    """
+    from entity_resolution.services.curation_service import CurationService
+
+    cfg = run.get("config") or {}
+    er = cfg.get("entity_resolution", cfg)
+    before = run_thresholds(run)
+    if threshold is not None:
+        er.setdefault("similarity", {})["threshold"] = threshold
+    if low is not None:
+        er.setdefault("active_learning", {})["low_threshold"] = low
+    if high is not None:
+        er.setdefault("active_learning", {})["high_threshold"] = high
+    after = run_thresholds({"config": cfg})
+    db.collection(_RUNS_COLLECTION).update({"_key": run["_key"], "config": cfg})
+
+    actor = getattr(request.state, "reviewer", None) or "human"
+    try:
+        CurationService(db).record(
+            actor=actor, action=action, collection=collection,
+            entity_key=run["_key"], before=before, after=after,
+        )
+    except Exception as exc:  # An audit gap must be visible: the mutation is allowed to proceed
+        # (auditing must never block a steward action), but swallowing the
+        # failure silently means an irreversible merge or golden-record edit
+        # can lose its accountability record with no trace anywhere.
+        logger.warning("Audit write failed for threshold change: %s", exc)
+    return after
 
 
 @router.post("/{collection}/apply-threshold")
@@ -145,7 +199,6 @@ async def apply_threshold(
     stored as the edge ``similarity``, the tuner histogram and these thresholds
     share one scale — no separate score↔posterior band remap is needed.
     """
-    from entity_resolution.services.curation_service import CurationService
     from entity_resolution.utils.validation import validate_collection_name
 
     if request.app.state.readonly:
@@ -159,46 +212,15 @@ async def apply_threshold(
         if db.has_collection(_RUNS_COLLECTION):
             run = db.collection(_RUNS_COLLECTION).get(body.run_id)
     else:
-        run = _latest_run_for_collection(db, collection)
+        run = latest_run_for_collection(db, collection)
     if run is None:
         raise HTTPException(
             status_code=404,
             detail="No pipeline run found to apply thresholds to. Run a pipeline first.",
         )
 
-    cfg = run.get("config") or {}
-    er = cfg.get("entity_resolution", cfg)
-    before = {
-        "threshold": (er.get("similarity") or {}).get("threshold"),
-        "low_threshold": (er.get("active_learning") or {}).get("low_threshold"),
-        "high_threshold": (er.get("active_learning") or {}).get("high_threshold"),
-    }
-
-    if body.threshold is not None:
-        er.setdefault("similarity", {})["threshold"] = body.threshold
-    if body.low_threshold is not None:
-        er.setdefault("active_learning", {})["low_threshold"] = body.low_threshold
-    if body.high_threshold is not None:
-        er.setdefault("active_learning", {})["high_threshold"] = body.high_threshold
-
-    after = {
-        "threshold": (er.get("similarity") or {}).get("threshold"),
-        "low_threshold": (er.get("active_learning") or {}).get("low_threshold"),
-        "high_threshold": (er.get("active_learning") or {}).get("high_threshold"),
-    }
-
-    db.collection(_RUNS_COLLECTION).update({"_key": run["_key"], "config": cfg})
-
-    actor = getattr(request.state, "reviewer", None) or "human"
-    try:
-        CurationService(db).record(
-            actor=actor, action="apply_threshold", collection=collection,
-            entity_key=run["_key"], before=before, after=after,
-        )
-    except Exception as exc:  # An audit gap must be visible: the mutation is allowed to proceed
-        # (auditing must never block a steward action), but swallowing the
-        # failure silently means an irreversible merge or golden-record edit
-        # can lose its accountability record with no trace anywhere.
-        logger.warning("Audit write failed for threshold change: %s", exc)
-
+    after = persist_run_thresholds(
+        db, request, collection, run,
+        threshold=body.threshold, low=body.low_threshold, high=body.high_threshold,
+    )
     return {"status": "ok", "run_id": run["_key"], "thresholds": after}

@@ -3060,7 +3060,7 @@
     },
     "/api/review/{collection}/optimize": {
       "post": {
-        "description": "Trigger threshold optimization using stored feedback.",
+        "description": "Choose the review band from people's verdicts, and use it on the next run.\n\nThrough 3.15.0 this fitted a band to every stored verdict, the model's own\nincluded, so it tuned the band to agree with the model it routes pairs to;\nand it saved nothing, so the button changed nothing. It now derives the\nband with :func:`select_review_band` from human verdicts only (the\nnarrowest band holding 80% of the matcher's errors among them), declines\nwith a reason when there are too few, and otherwise writes the band into\nthe latest pipeline run's config.",
         "operationId": "optimize_thresholds_api_review__collection__optimize_post",
         "parameters": [
           {
@@ -3286,7 +3286,7 @@
     },
     "/api/review/{collection}/thresholds": {
       "get": {
-        "description": "Return current low/high thresholds from the most recent optimization.",
+        "description": "The review band the next pipeline run will use, and where it came from.\n\n``source`` is ``configured`` when the latest run's config sets the band\n(Optimize Thresholds or the Threshold Tuner wrote it, or the config did),\nelse ``default``: the unmeasured 0.55-0.80. Through 3.15.0 this re-fitted a\nband from stored verdicts on every call and reported that, though no run\never used it.",
         "operationId": "current_thresholds_api_review__collection__thresholds_get",
         "parameters": [
           {

@@ -82,15 +82,20 @@ export function PairComparison({
   const docB = raw?.record_b ?? raw?.doc_b;
   const fieldScores =
     raw?.field_scores ?? raw?.explanation?.field_scores ?? {};
+  // The score the pair was judged at, which decided whether it went to the
+  // model. The explanation re-scores the pair with default weights, so it can
+  // land outside the review band the pair was sent from (0.88 for a pair
+  // judged at 0.80); it is the fallback only when no score was stored.
   const overallScore =
-    raw?.overall_score ?? raw?.explanation?.overall_score ?? pair.score;
+    pair.score ?? raw?.overall_score ?? raw?.explanation?.overall_score ?? 0;
   const llmVerdict =
     raw?.llm_verdict ?? raw?.explanation?.llm_verdict ?? pair.llm_verdict;
   const llmConfidence =
     raw?.llm_confidence ??
     raw?.explanation?.llm_confidence ??
     pair.llm_confidence;
-  const llmReasoning = raw?.llm_reasoning ?? raw?.explanation?.reasoning;
+  const llmReasoning =
+    raw?.llm_reasoning ?? raw?.explanation?.reasoning ?? pair.llm_reasoning;
 
   const diffFields = extractDisplayFields(docA, docB);
 
@@ -108,8 +113,11 @@ export function PairComparison({
         {llmVerdict && (
           <>
             <span className="text-xs text-gray-400 dark:text-gray-500">|</span>
-            <span className="text-sm text-gray-600 dark:text-gray-300">
-              LLM:{" "}
+            <span
+              className="text-sm text-gray-600 dark:text-gray-300"
+              title={pair.model ? `Decided by ${pair.model}` : undefined}
+            >
+              Model:{" "}
               <Badge
                 variant={
                   llmVerdict === "match"
@@ -129,19 +137,17 @@ export function PairComparison({
             </span>
           </>
         )}
-        {pair.source === "human" && pair.reviewer && (
+        {pair.human_verdict && (
           <>
             <span className="text-xs text-gray-400 dark:text-gray-500">|</span>
             <span
-              className="inline-flex items-center gap-1 rounded bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700"
+              className="text-sm text-gray-600 dark:text-gray-300"
               title={pair.ts ? new Date(pair.ts * 1000).toLocaleString() : undefined}
             >
-              ✓ {pair.reviewer}
-              {pair.ts && (
-                <span className="font-normal text-green-600/70">
-                  · {new Date(pair.ts * 1000).toLocaleDateString()}
-                </span>
-              )}
+              Reviewer{pair.reviewer ? ` ${pair.reviewer}` : ""}:{" "}
+              <Badge variant={pair.human_verdict === "match" ? "success" : "danger"}>
+                {pair.human_verdict}
+              </Badge>
             </span>
           </>
         )}

@@ -41,6 +41,7 @@ def create_app(
     auth_token: Optional[str] = None,
     reviewers: Optional[dict[str, str]] = None,
     rate_limit: Optional[int] = None,
+    default_collection: Optional[str] = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application.
 
@@ -164,6 +165,9 @@ def create_app(
             # Safe capability flag: lets the SPA present a token input without
             # exposing the configured secret or probing protected endpoints.
             "auth_required": bool(app.state.auth_token),
+            # The collection a first visit opens on; the SPA otherwise starts
+            # with none selected and every page empty.
+            "default_collection": default_collection,
         }
 
     app.include_router(collections.router)

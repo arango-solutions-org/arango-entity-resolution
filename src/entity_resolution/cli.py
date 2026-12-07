@@ -691,13 +691,15 @@ def embedding_benchmark(collection, fields, model, limit, batch_size, **conn_kwa
     is_flag=True,
     help="Allow binding to a non-loopback host without an auth token (NOT recommended).",
 )
+@click.option("--collection", "default_collection", default=None,
+              help="Collection the Workbench opens on when the browser has none selected.")
 @click.option(
     "--rate-limit",
     type=int,
     default=None,
     help="Max API requests per client IP per 60s window (default: unlimited).",
 )
-def ui(database, host, port, username, password, serve_port, serve_host, auto_open, dev, readonly, auth_token, insecure, rate_limit):
+def ui(database, host, port, username, password, serve_port, serve_host, auto_open, dev, readonly, auth_token, insecure, rate_limit, default_collection):
     """Launch the Entity Resolution web UI."""
     import os as _os_auth
     auth_token = (auth_token or _os_auth.getenv("ER_UI_AUTH_TOKEN") or "").strip() or None
@@ -758,6 +760,7 @@ def ui(database, host, port, username, password, serve_port, serve_host, auto_op
     _serve_ui(
         db, conn_params, serve_host=serve_host, serve_port=serve_port, auto_open=auto_open,
         dev=dev, readonly=readonly, auth_token=auth_token, rate_limit=rate_limit,
+        default_collection=default_collection,
     )
 
 
@@ -772,6 +775,7 @@ def _serve_ui(
     readonly: bool = False,
     auth_token: str | None = None,
     rate_limit: int | None = None,
+    default_collection: str | None = None,
 ) -> None:
     """Serve the Workbench on ``db``. Shared by ``ui`` and ``demo``."""
     from entity_resolution.ui.app import create_app
@@ -799,6 +803,7 @@ def _serve_ui(
         auth_token=auth_token,
         reviewers=reviewers,
         rate_limit=rate_limit,
+        default_collection=default_collection,
     )
 
     if auto_open:
