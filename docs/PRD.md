@@ -76,7 +76,7 @@ Provide a practical, ArangoDB-native entity-resolution toolkit that supports:
 
 - `arango-er` CLI, by family: pipeline (`run`, `status`, `clusters`, `export`, `watch`, `repair-clusters`, `migrate`); data preparation (`profile`, `estimate`, `canonicalize`, `address-resolve`); the Workbench (`ui`); embeddings (`embedding-benchmark`, `onnx-export`); evaluation (`benchmark`); runtime health and quality gates (`runtime-health*`, `runtime-quality*`, `runtime-activation-summary`). `arango-er --help` is the authoritative list.
 - `arango-er-mcp` MCP server: 17 tools, 2 resources
-- `arango-er-demo`
+- `arango-er demo` (also `arango-er-demo`): resolves fictional company records from three source systems and opens the Workbench on the result. It starts its own ArangoDB in Docker, published only on 127.0.0.1, or uses a given server, where it writes only to an empty database or one it created; an optional local LLM checks the uncertain pairs. `arango-er-mcp --demo` loads the same data and serves the MCP tools.
 
 ### Reporting and Evaluation
 
