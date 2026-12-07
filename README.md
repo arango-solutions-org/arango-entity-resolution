@@ -12,7 +12,7 @@ A knowledge graph built from several sources holds the same customer, company or
 
 It all runs where your graph already lives. Matching quality and speed are measured on public benchmarks of up to 66,879 records: see [Benchmark Results](#benchmark-results) and the [scale limits](docs/BENCHMARKS.md#scale-limits).
 
-**Version 3.15.1** | [Changelog](CHANGELOG.md) | [PyPI](https://pypi.org/project/arango-entity-resolution/)
+**Version 3.15.2** | [Changelog](CHANGELOG.md) | [PyPI](https://pypi.org/project/arango-entity-resolution/)
 
 ## Installation
 

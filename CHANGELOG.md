@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.2] - 2026-12-07
+
+Releases now ship the Workbench's web frontend. No wheel or sdist through
+3.15.1 contained it, so `arango-er ui` and `arango-er demo` installed from PyPI
+served `{"detail": "Not found"}` instead of a page.
+
+### Fixed
+
+- The publish workflow builds the frontend (`ui/`, `npm run build`) before
+  packaging, and both the wheel and the sdist name the gitignored build output
+  (`src/entity_resolution/ui/static`) as an artifact; hatch left it out
+  before. `scripts/check_dist_contents.py` runs before the upload and refuses
+  a wheel or sdist without `index.html` and its JavaScript.
+- Where the frontend is missing (a source checkout that has not built it),
+  `arango-er ui` and `arango-er demo` say so, with how to fix it, and the
+  Workbench's address answers with that explanation instead of a bare 404.
+
 ## [3.15.1] - 2026-12-07
 
 The Workbench's review queue shows who decided each pair and why, and opens
