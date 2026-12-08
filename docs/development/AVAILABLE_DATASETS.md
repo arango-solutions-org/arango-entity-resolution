@@ -28,9 +28,11 @@ system writes it its own way:
 Planted in the data, so every Workbench page has something to show:
 
 - **Look-alikes** (`LOOKALIKES`): four pairs of different companies in the same
-  city with similar names, such as Harbor Logistics Group and Harbor Freight
-  Partners. They score as matches, which gives the Workbench suspect clusters to
-  split.
+  city with similar names. Scored without an LLM, three of the four pairs merge
+  (Bluefin Analytics and Bluefield Analytics Consulting among them), giving the
+  Clusters page wrong merges to split; Harbor Logistics Group and Harbor Freight
+  Partners stay apart. The demo does not run cluster repair analysis, so the
+  suspect-cluster list starts empty until you run it.
 - **Singletons** (`SINGLETONS`): four companies that appear once.
 
 Names, addresses and domains are invented; domains use the reserved `.example`

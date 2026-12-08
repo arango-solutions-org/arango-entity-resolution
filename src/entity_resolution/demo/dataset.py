@@ -10,8 +10,8 @@ times, each system writing it its own way. The demo data reproduces that:
 Planted alongside the duplicates, so every Workbench page has something to show:
 
 - **Look-alikes** (:data:`LOOKALIKES`): different companies in the same city with
-  similar names. They tend to score as matches, so the demo has suspect
-  clusters for a steward to split.
+  similar names. Most pairs score as matches and merge, so the demo has
+  wrong clusters for a steward to split.
 - **Singletons** (:data:`SINGLETONS`): companies that appear once.
 
 Every name, address, phone number and domain is invented. Phone numbers use the
