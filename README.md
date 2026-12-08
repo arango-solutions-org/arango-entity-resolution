@@ -138,7 +138,7 @@ Data Sources → Blocking → Similarity → Clustering → Golden Records
               reduction    scoring       grouping
 ```
 
-**Stage 1 — Record Blocking** reduces O(n²) comparisons to O(n) using ArangoSearch full-text indexes, phonetic matching, n-gram overlap, vector similarity, and geographic proximity.
+**Stage 1 — Record Blocking** reduces O(n²) comparisons to O(n) using ArangoSearch full-text indexes, phonetic matching, n-gram overlap, vector similarity, and location keys (state, city or ZIP code).
 
 **Stage 2 — Similarity Scoring** computes field-level similarity (Jaro-Winkler, Levenshtein, Jaccard) with configurable weights and a Fellegi-Sunter probabilistic framework.
 
@@ -168,7 +168,7 @@ Six strategies can be selected from pipeline configuration with
 | **LSH** | `lsh` | Locality-sensitive hashing for high-dimensional data |
 | **Graph embedding** | `graph_embedding` | node2vec embeddings of an existing relationship graph; needs `blocking.edge_collection`; small/medium graphs |
 | **Hybrid** | library only: `HybridBlockingStrategy` | BM25 retrieval re-scored with Levenshtein |
-| **Geographic** | library only: `GeographicBlockingStrategy` | Proximity-based blocking with coordinate distance |
+| **Geographic** | library only: `GeographicBlockingStrategy` | Blocks on state, city, city and state, ZIP code range or ZIP prefix; no coordinate distance (see `GeospatialValidator` for that) |
 | **Graph Traversal** | library only: `GraphTraversalBlockingStrategy` | Shared-identifier network analysis |
 | **Shard-Parallel** | library only: `ShardParallelBlockingStrategy` | Optimised for sharded ArangoDB clusters |
 
