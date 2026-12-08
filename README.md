@@ -84,7 +84,7 @@ arango-er demo --open
 
 The demo resolves fictional company records from three systems (a CRM, billing and web sign-ups), each writing the same company its own way, and opens the steward Workbench on the result. It starts its own ArangoDB in Docker, reachable only from your machine. If [Ollama](https://ollama.com) is running, a local model checks the uncertain pairs; nothing leaves your machine. `--llm none` skips that step, and `--host`/`--port` use a server you already run instead of Docker. On a server, the demo uses a database of its own (`aer_demo`) and refuses one that holds anything else.
 
-The data includes companies that look alike but are different (Harbor Logistics Group and Harbor Freight Partners, in the same city), so the Workbench has suspect clusters to review and split.
+The data includes different companies with similar names in the same city. Most of these look-alike pairs score as a match, such as Bluefin Analytics and Bluefield Analytics Consulting (Boston, same postcode), so the Clusters page has wrong merges to find and split.
 
 ### CLI
 
