@@ -16,7 +16,7 @@ import logging
 from .wcc_clustering_service import WCCClusteringService
 from ..utils.validation import validate_collection_name, validate_field_name, sanitize_string_for_display
 from ..utils.constants import DEFAULT_BATCH_SIZE, DEFAULT_EDGE_BATCH_SIZE
-from ..etl.arangoimport import get_arangoimport_connection_args
+from ..etl.arangoimport import arangoimport_password_args, get_arangoimport_connection_args
 
 
 class AddressERService:
@@ -918,13 +918,15 @@ class AddressERService:
         db_name = conn_args["database"]
 
         # Build arangoimport command
-        # NOTE: arangoimport accepts passwords via argv. This can be visible in process lists
-        # on some systems. We avoid logging the full command and redact any captured output.
+        # The password travels in the child's environment, not on its command
+        # line, where any user could read it with ps. Captured output is still
+        # redacted before it is logged.
+        password_args, import_env = arangoimport_password_args(password)
         cmd = [
             'arangoimport',
             '--server.endpoint', endpoint,
             '--server.username', username,
-            '--server.password', password,
+            *password_args,
             '--server.database', db_name,
             '--collection', self.edge_collection,
             '--type', 'csv',
@@ -940,7 +942,8 @@ class AddressERService:
                 capture_output=True,
                 text=True,
                 check=True,
-                timeout=3600  # 1 hour timeout
+                timeout=3600,  # 1 hour timeout
+                env=import_env,
             )
             
             # Parse output to get number imported
