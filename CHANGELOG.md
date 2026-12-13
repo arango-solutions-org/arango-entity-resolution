@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.4] - 2026-12-12
+
+Works with `column-fingerprints` 0.2.
+
+### Changed
+
+- The `column-fingerprints` requirement is now `>=0.1.0,<0.3.0`. Version 0.2.0
+  adds no rule and changes no result; it tells a caller which rules its regex
+  and code list fully state. Field profiling types every field as before. The
+  old `<0.2.0` cap stopped a project that needs 0.2 from installing this
+  library alongside it.
+
 ## [3.15.3] - 2026-12-07
 
 `arango-er ui` and the other CLI commands report an unreachable ArangoDB at
