@@ -25,59 +25,87 @@ _IGNORED_RE = re.compile(r"ignored:\s*(\d+)")
 _UPDATED_RE = re.compile(r"updated:\s*(\d+)")
 
 
+def _connection_args_from_db(db: Any) -> dict[str, str]:
+    """Read the server, credentials and database from a python-arango database.
+
+    python-arango exposes no public accessor for the host URL or the password,
+    so this reads the connection's ``_hosts`` and ``_auth``/``_password``.
+    ``tests/test_arangoimport_helper.py`` constructs real python-arango
+    connections, so a python-arango release that renames them fails there
+    rather than here.
+
+    Raises
+    ------
+    ValueError
+        If *db* is not a python-arango database, or it authenticates with a
+        superuser token, which ``arangoimport`` cannot use.
+    """
+    conn = getattr(db, "conn", None) or getattr(db, "_conn", None)
+    hosts = getattr(conn, "_hosts", None)
+    if not hosts or not isinstance(hosts, (list, tuple)):
+        raise ValueError(
+            "Cannot read the server address from the database object "
+            f"({type(db).__name__}); pass connection_args explicitly."
+        )
+    if len(hosts) > 1:
+        logger.info("Database has %d hosts; arangoimport uses the first", len(hosts))
+
+    auth = getattr(conn, "_auth", None)
+    if isinstance(auth, tuple) and len(auth) == 2:  # BasicConnection
+        username, password = auth
+    elif getattr(conn, "_password", None) is not None:  # JwtConnection
+        username, password = conn._username, conn._password
+    else:
+        raise ValueError(
+            "The database connection has no username and password (it uses a "
+            "token), and arangoimport needs both; pass connection_args explicitly."
+        )
+
+    return {
+        "endpoint": str(hosts[0]).rstrip("/"),
+        "username": str(username),
+        "password": "" if password is None else str(password),
+        "database": db.name,
+    }
+
+
 def get_arangoimport_connection_args(
     db: Any = None,
 ) -> dict[str, str]:
-    """Extract ArangoDB connection parameters for ``arangoimport``.
+    """Return the ArangoDB connection parameters for ``arangoimport``.
 
-    Resolution order (later wins):
-    1. Defaults (``localhost:8529``, ``root``, empty password).
-    2. Attributes on *db* object (python-arango ``StandardDatabase``).
-    3. Environment variables (``ARANGO_HOST``, ``ARANGO_PORT``, etc.).
+    With *db*, every value comes from that python-arango database: the import
+    goes to the same server, as the same user, as the caller's own connection.
+    Environment variables do not override it, because an ``ARANGO_HOST`` meant
+    for something else would send the import to a different server than the
+    caller is reading from.
+
+    Without *db*, the values come from environment variables (``ARANGO_HOST``,
+    ``ARANGO_PORT``, ``ARANGO_USERNAME``, ``ARANGO_PASSWORD``,
+    ``ARANGO_DATABASE`` and their ``ARANGO_DB_*``/``ARANGO_ROOT_*`` aliases),
+    then the defaults (``localhost:8529``, ``root``, empty password,
+    ``_system``).
 
     Returns
     -------
     dict
         Keys: ``endpoint``, ``username``, ``password``, ``database``.
+
+    Raises
+    ------
+    ValueError
+        If *db* is given but its connection cannot be read; see
+        :func:`_connection_args_from_db`. Guessing would import into
+        whichever server the defaults point at.
     """
-    host = DEFAULT_HOST
-    port = DEFAULT_PORT
-    username = DEFAULT_USERNAME
-    password = ""
-    database = DEFAULT_DATABASE
-
     if db is not None:
-        try:
-            database = db.name
-        except Exception as e:
-            logger.debug("Could not read db.name: %s", e)
-        try:
-            conn = getattr(db, "connection", None) or getattr(db, "_conn", None)
-            if conn is not None:
-                for attr in ("host", "_host"):
-                    if hasattr(conn, attr):
-                        host = getattr(conn, attr)
-                        break
-                for attr in ("port", "_port"):
-                    if hasattr(conn, attr):
-                        port = getattr(conn, attr)
-                        break
-                for attr in ("username", "_username"):
-                    if hasattr(conn, attr):
-                        username = getattr(conn, attr)
-                        break
-                for attr in ("password", "_password"):
-                    if hasattr(conn, attr):
-                        password = getattr(conn, attr)
-                        break
-        except Exception as e:
-            logger.debug("Could not extract connection attributes from db object: %s", e)
+        return _connection_args_from_db(db)
 
-    host = os.getenv("ARANGO_HOST", os.getenv("ARANGO_DB_HOST", host))
-    port = int(os.getenv("ARANGO_PORT", os.getenv("ARANGO_DB_PORT", str(port))))
-    username = os.getenv("ARANGO_USERNAME", os.getenv("ARANGO_ROOT_USERNAME", username))
-    password = os.getenv("ARANGO_PASSWORD", os.getenv("ARANGO_ROOT_PASSWORD", password))
-    database = os.getenv("ARANGO_DATABASE", os.getenv("ARANGO_DB_NAME", database))
+    host = os.getenv("ARANGO_HOST", os.getenv("ARANGO_DB_HOST", DEFAULT_HOST))
+    port = int(os.getenv("ARANGO_PORT", os.getenv("ARANGO_DB_PORT", str(DEFAULT_PORT))))
+    username = os.getenv("ARANGO_USERNAME", os.getenv("ARANGO_ROOT_USERNAME", DEFAULT_USERNAME))
+    password = os.getenv("ARANGO_PASSWORD", os.getenv("ARANGO_ROOT_PASSWORD", ""))
+    database = os.getenv("ARANGO_DATABASE", os.getenv("ARANGO_DB_NAME", DEFAULT_DATABASE))
 
     return {
         "endpoint": f"http://{host}:{port}",
@@ -107,7 +135,8 @@ def arangoimport_jsonl(
     collection : str
         Target collection name.
     db : Any
-        Optional python-arango database object (used to derive connection args).
+        Optional python-arango database; the import goes to the same server,
+        user and database (see :func:`get_arangoimport_connection_args`).
     connection_args : dict | None
         Explicit ``{endpoint, username, password, database}``; takes priority
         over *db*.

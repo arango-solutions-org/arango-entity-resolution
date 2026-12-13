@@ -1,9 +1,14 @@
 """Unit tests for entity_resolution.etl.arangoimport."""
 
-import os
+import json
+import time
 from unittest.mock import MagicMock, patch
 
+import jwt
 import pytest
+from arango import ArangoClient
+from arango.http import HTTPClient
+from arango.response import Response
 
 from entity_resolution.etl.arangoimport import (
     arangoimport_jsonl,
@@ -11,33 +16,57 @@ from entity_resolution.etl.arangoimport import (
 )
 
 
+_CONNECTION_ENV_VARS = (
+    "ARANGO_HOST",
+    "ARANGO_DB_HOST",
+    "ARANGO_PORT",
+    "ARANGO_DB_PORT",
+    "ARANGO_USERNAME",
+    "ARANGO_ROOT_USERNAME",
+    "ARANGO_PASSWORD",
+    "ARANGO_ROOT_PASSWORD",
+    "ARANGO_DATABASE",
+    "ARANGO_DB_NAME",
+)
+
+
+@pytest.fixture
+def clean_env(monkeypatch):
+    """Keep the test runner's own ARANGO_* settings out of these tests."""
+    for key in _CONNECTION_ENV_VARS:
+        monkeypatch.delenv(key, raising=False)
+    return monkeypatch
+
+
+class _FakeAuthHTTPClient(HTTPClient):
+    """Fakes the network only: answers python-arango's JWT login request."""
+
+    def create_session(self, host):
+        return None
+
+    def send_request(self, session, method, url, headers=None, params=None, data=None, auth=None):
+        token = jwt.encode({"exp": int(time.time()) + 3600, "iss": "arangodb"}, "k", algorithm="HS256")
+        return Response(method, url, {}, 200, "OK", json.dumps({"jwt": token}))
+
+
+def _basic_db(hosts="https://db.example.invalid:8530", password="db-password"):  # scan-secrets: allow (test fixture)
+    # A real python-arango database; basic auth makes no request when built.
+    return ArangoClient(hosts=hosts).db("mydb", username="alice", password=password, verify=False)
+
+
 class TestGetArangoimportConnectionArgs:
-    def test_defaults(self, monkeypatch):
-        # Ensure inherited test-runner env does not override defaults.
-        for key in (
-            "ARANGO_HOST",
-            "ARANGO_DB_HOST",
-            "ARANGO_PORT",
-            "ARANGO_DB_PORT",
-            "ARANGO_USERNAME",
-            "ARANGO_ROOT_USERNAME",
-            "ARANGO_PASSWORD",
-            "ARANGO_ROOT_PASSWORD",
-            "ARANGO_DATABASE",
-            "ARANGO_DB_NAME",
-        ):
-            monkeypatch.delenv(key, raising=False)
+    def test_defaults(self, clean_env):
         args = get_arangoimport_connection_args()
         assert args["endpoint"] == "http://localhost:8529"
         assert args["username"] == "root"
         assert args["database"] == "_system"
 
-    def test_from_env(self, monkeypatch):
-        monkeypatch.setenv("ARANGO_HOST", "db.example.com")
-        monkeypatch.setenv("ARANGO_PORT", "9529")
-        monkeypatch.setenv("ARANGO_USERNAME", "admin")
-        monkeypatch.setenv("ARANGO_PASSWORD", "secret")
-        monkeypatch.setenv("ARANGO_DATABASE", "mydb")
+    def test_from_env(self, clean_env):
+        clean_env.setenv("ARANGO_HOST", "db.example.com")
+        clean_env.setenv("ARANGO_PORT", "9529")
+        clean_env.setenv("ARANGO_USERNAME", "admin")
+        clean_env.setenv("ARANGO_PASSWORD", "secret")
+        clean_env.setenv("ARANGO_DATABASE", "mydb")
 
         args = get_arangoimport_connection_args()
         assert args["endpoint"] == "http://db.example.com:9529"
@@ -45,42 +74,53 @@ class TestGetArangoimportConnectionArgs:
         assert args["password"] == "secret"
         assert args["database"] == "mydb"
 
-    def test_from_db_object(self, monkeypatch):
-        # Verify db-derived values without environment precedence.
-        for key in (
-            "ARANGO_HOST",
-            "ARANGO_DB_HOST",
-            "ARANGO_PORT",
-            "ARANGO_DB_PORT",
-            "ARANGO_USERNAME",
-            "ARANGO_ROOT_USERNAME",
-            "ARANGO_PASSWORD",
-            "ARANGO_ROOT_PASSWORD",
-            "ARANGO_DATABASE",
-            "ARANGO_DB_NAME",
-        ):
-            monkeypatch.delenv(key, raising=False)
-        db = MagicMock()
-        db.name = "testdb"
-        db.connection.host = "remotehost"
-        db.connection.port = 1234
-        db.connection.username = "testuser"
-        db.connection.password = "testpass"
+    def test_basic_auth_database_is_the_target(self, clean_env):
+        # Regression: this once returned http://localhost:8529 with an empty
+        # password, because it read attributes python-arango does not have.
+        args = get_arangoimport_connection_args(_basic_db())
+        assert args == {
+            "endpoint": "https://db.example.invalid:8530",
+            "username": "alice",
+            "password": "db-password",
+            "database": "mydb",
+        }
+
+    def test_jwt_auth_database_is_the_target(self, clean_env):
+        client = ArangoClient(hosts="https://jwt.example.invalid:8531", http_client=_FakeAuthHTTPClient())
+        db = client.db("jwtdb", username="bob", password="jwt-password", verify=False, auth_method="jwt")  # scan-secrets: allow (test fixture)
+        assert type(db.conn).__name__ == "JwtConnection"
 
         args = get_arangoimport_connection_args(db)
-        assert args["database"] == "testdb"
+        assert args == {
+            "endpoint": "https://jwt.example.invalid:8531",
+            "username": "bob",
+            "password": "jwt-password",
+            "database": "jwtdb",
+        }
 
-    def test_env_overrides_db(self, monkeypatch):
-        monkeypatch.setenv("ARANGO_HOST", "envhost")
-        db = MagicMock()
-        db.name = "testdb"
-        db.connection.host = "dbhost"
-        db.connection.port = 8529
-        db.connection.username = "root"
-        db.connection.password = ""
+    def test_database_wins_over_environment(self, clean_env):
+        # An ARANGO_HOST meant for another server must not redirect an import
+        # away from the server the caller's database is connected to.
+        clean_env.setenv("ARANGO_HOST", "envhost")
+        clean_env.setenv("ARANGO_PORT", "9999")
+        clean_env.setenv("ARANGO_USERNAME", "envuser")
+        clean_env.setenv("ARANGO_PASSWORD", "env-password")
+        clean_env.setenv("ARANGO_DATABASE", "envdb")
 
-        args = get_arangoimport_connection_args(db)
-        assert "envhost" in args["endpoint"]
+        args = get_arangoimport_connection_args(_basic_db())
+        assert args["endpoint"] == "https://db.example.invalid:8530"
+        assert (args["username"], args["password"], args["database"]) == ("alice", "db-password", "mydb")
+
+    def test_superuser_token_is_refused(self, clean_env):
+        db = ArangoClient(hosts="http://127.0.0.1:1").db("mydb", superuser_token="t", verify=False)
+        with pytest.raises(ValueError, match="token"):
+            get_arangoimport_connection_args(db)
+
+    @pytest.mark.parametrize("db", [MagicMock(), object()], ids=["magicmock", "plain-object"])
+    def test_unreadable_database_is_refused_not_guessed(self, clean_env, db):
+        # Falling back to localhost:8529 would import into whatever runs there.
+        with pytest.raises(ValueError, match="server address"):
+            get_arangoimport_connection_args(db)
 
 
 class TestArangoimportJsonl:

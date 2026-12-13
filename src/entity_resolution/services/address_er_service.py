@@ -15,7 +15,8 @@ import logging
 
 from .wcc_clustering_service import WCCClusteringService
 from ..utils.validation import validate_collection_name, validate_field_name, sanitize_string_for_display
-from ..utils.constants import DEFAULT_BATCH_SIZE, DEFAULT_EDGE_BATCH_SIZE, DEFAULT_HOST, DEFAULT_PORT, DEFAULT_USERNAME
+from ..utils.constants import DEFAULT_BATCH_SIZE, DEFAULT_EDGE_BATCH_SIZE
+from ..etl.arangoimport import get_arangoimport_connection_args
 
 
 class AddressERService:
@@ -900,54 +901,28 @@ class AddressERService:
         # Import using arangoimport
         self.logger.info("Importing edges using arangoimport...")
         
-        # Get database connection info
+        # The import must reach the server self.db is connected to, so read the
+        # connection from self.db itself (environment variables do not override
+        # it). If it cannot be read, insert through self.db instead of guessing.
         try:
-            # Try to get connection info from database object
-            db_name = self.db.name
-            
-            # Get connection details - try multiple approaches
-            host = DEFAULT_HOST
-            port = DEFAULT_PORT
-            username = DEFAULT_USERNAME
-            password = ''
-            
-            # Try to extract from connection if available
-            try:
-                if hasattr(self.db, 'connection'):
-                    conn = self.db.connection
-                    if hasattr(conn, 'host'):
-                        host = conn.host
-                    if hasattr(conn, 'port'):
-                        port = conn.port
-                    if hasattr(conn, 'username'):
-                        username = conn.username
-                    if hasattr(conn, 'password'):
-                        password = conn.password
-            except Exception as e:
-                self.logger.debug("Could not extract connection info from db object: %s", e)
-            
-            # Try to get from environment variables
-            import os
-            host = os.getenv('ARANGO_HOST', os.getenv('ARANGO_DB_HOST', host))
-            port = int(os.getenv('ARANGO_PORT', os.getenv('ARANGO_DB_PORT', str(port))))
-            username = os.getenv('ARANGO_USERNAME', os.getenv('ARANGO_ROOT_USERNAME', username))
-            password = os.getenv('ARANGO_PASSWORD', os.getenv('ARANGO_ROOT_PASSWORD', password))
-            
-            # Validate we have required info
-            if not db_name:
-                raise ValueError("Database name not available")
-                
+            conn_args = get_arangoimport_connection_args(self.db)
         except Exception as e:
             self.logger.warning(f"Could not determine database connection info: {e}")
             self.logger.info("Falling back to standard insert_many method...")
+            if cleanup_csv and os.path.exists(csv_path):
+                os.remove(csv_path)
             return self._create_edges(blocks)  # Fallback
-        
+        endpoint = conn_args["endpoint"]
+        username = conn_args["username"]
+        password = conn_args["password"]
+        db_name = conn_args["database"]
+
         # Build arangoimport command
         # NOTE: arangoimport accepts passwords via argv. This can be visible in process lists
         # on some systems. We avoid logging the full command and redact any captured output.
         cmd = [
             'arangoimport',
-            '--server.endpoint', f'http://{host}:{port}',
+            '--server.endpoint', endpoint,
             '--server.username', username,
             '--server.password', password,
             '--server.database', db_name,
@@ -1010,10 +985,9 @@ class AddressERService:
                 return sanitize_string_for_display(redacted, max_length=500)
 
             self.logger.error(
-                "arangoimport failed (returncode=%s) endpoint=http://%s:%s db=%s collection=%s file=%s",
+                "arangoimport failed (returncode=%s) endpoint=%s db=%s collection=%s file=%s",
                 e.returncode,
-                host,
-                port,
+                endpoint,
                 db_name,
                 self.edge_collection,
                 csv_path,
