@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.5] - 2026-12-13
+
+Bulk loads through `arangoimport` go to the server the database object is
+connected to.
+
 ### Fixed
 
 - `arangoimport_jsonl(..., db=...)` and the address pipeline's CSV edge loader
