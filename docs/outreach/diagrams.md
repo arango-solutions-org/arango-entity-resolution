@@ -105,17 +105,21 @@ graph LR
   Usual ~~~ Arango
 ```
 
-## Diagram 4: Three ways in
+## Diagram 4: Four ways in
 
-**Must show:** a person at a terminal (CLI with YAML), a Python application, and
-an AI agent over MCP, all calling the same pipeline, which reads and writes one
-ArangoDB database. Name two or three MCP tools on the agent's arrow so a reader
-sees what an agent can actually ask.
+**Must show:** a person at a terminal (CLI with YAML), a Python application, an
+AI agent over MCP and a person in the Workbench, all calling the same pipeline,
+which reads and writes one ArangoDB database. Name two or three MCP tools on the
+agent's arrow so a reader sees what an agent can actually ask. The Workbench also
+writes reviewers' decisions (verdicts, merges, splits, golden-record edits)
+straight to the database.
 
 ```mermaid
 graph LR
   CLI["arango-er run<br/>(YAML config)"] --> P[Resolution pipeline]
   PY["Python<br/>ConfigurableERPipeline<br/>IncrementalResolver"] --> P
   AG["AI agent"] -->|"MCP: resolve_entity,<br/>explain_match, resolve_and_commit"| M[arango-er-mcp] --> P
+  RV["Reviewer"] --> UI["Workbench<br/>(arango-er ui)"] -->|run| P
   P <--> DB[(ArangoDB)]
+  UI <-->|"review, merge, split,<br/>edit golden records"| DB
 ```

@@ -152,8 +152,9 @@ and there is no fallback if the index is missing.
 
 ## Running it from the command line, Python or an agent
 
-![The arango-er command line, the Python classes and an AI agent calling MCP tools through arango-er-mcp all run the same resolution pipeline against ArangoDB.](images/diagram-4-ways-in.png)
-*The command line, Python and an agent over MCP all run the same pipeline.*
+![The arango-er command line, the Python classes, an AI agent calling MCP tools through arango-er-mcp, and a reviewer in the Workbench all run the same resolution pipeline against ArangoDB. The Workbench also writes reviewers' decisions straight to the database.](images/diagram-4-ways-in.png)
+*The command line, Python, an agent over MCP and the Workbench all run the same
+pipeline. The Workbench also writes reviewers' decisions back to the database.*
 
 On the command line, you describe the pipeline in a YAML file:
 
