@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.6] - 2026-12-13
+
+The `arangoimport` password no longer shows in the process list.
+
 ### Security
 
 - `arangoimport_jsonl` and the address pipeline's CSV edge loader no longer
