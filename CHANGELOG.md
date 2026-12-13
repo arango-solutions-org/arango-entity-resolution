@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `arangoimport_jsonl` and the address pipeline's CSV edge loader no longer
+  put the database password on `arangoimport`'s command line, where any user
+  on the machine could read it with `ps`. The command line carries
+  `--server.password @AER_ARANGOIMPORT_PASSWORD@`, and the password reaches
+  `arangoimport` in that variable in its environment, which only its owner
+  and root can read.
+
 ## [3.15.5] - 2026-12-13
 
 Bulk loads through `arangoimport` go to the server the database object is

@@ -24,6 +24,31 @@ _ERRORS_RE = re.compile(r"errors:\s*(\d+)")
 _IGNORED_RE = re.compile(r"ignored:\s*(\d+)")
 _UPDATED_RE = re.compile(r"updated:\s*(\d+)")
 
+#: Environment variable that carries the password to an ``arangoimport`` child
+#: process. ArangoDB's client tools replace ``@NAME@`` in an option value with
+#: the variable ``NAME`` from their own environment.
+ARANGOIMPORT_PASSWORD_ENV = "AER_ARANGOIMPORT_PASSWORD"
+
+
+def arangoimport_password_args(password: str) -> tuple[list[str], dict[str, str]]:
+    """Return the password option and environment for an ``arangoimport`` call.
+
+    The command line of a running process is visible to every user on the
+    machine (``ps``), so the password must not appear in it. The option passes
+    ``@AER_ARANGOIMPORT_PASSWORD@`` instead, and the returned environment, a
+    copy of this process's with that variable set, carries the value. A
+    process's environment is readable only by its owner and root.
+
+    Returns
+    -------
+    tuple
+        ``(argv_fragment, env)``: extend the command with ``argv_fragment``
+        and pass ``env=env`` to :func:`subprocess.run`.
+    """
+    env = dict(os.environ)
+    env[ARANGOIMPORT_PASSWORD_ENV] = password or ""
+    return ["--server.password", f"@{ARANGOIMPORT_PASSWORD_ENV}@"], env
+
 
 def _connection_args_from_db(db: Any) -> dict[str, str]:
     """Read the server, credentials and database from a python-arango database.
@@ -171,11 +196,12 @@ def arangoimport_jsonl(
 
     args = connection_args or get_arangoimport_connection_args(db)
 
+    password_args, env = arangoimport_password_args(args["password"])
     cmd = [
         arangoimport_bin,
         "--server.endpoint", args["endpoint"],
         "--server.username", args["username"],
-        "--server.password", args["password"],
+        *password_args,
         "--server.database", args["database"],
         "--collection", collection,
         "--type", "jsonl",
@@ -201,6 +227,7 @@ def arangoimport_jsonl(
         text=True,
         check=True,
         timeout=timeout,
+        env=env,
     )
 
     output = result.stdout + "\n" + result.stderr

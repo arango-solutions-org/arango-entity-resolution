@@ -11,6 +11,7 @@ from arango.http import HTTPClient
 from arango.response import Response
 
 from entity_resolution.etl.arangoimport import (
+    ARANGOIMPORT_PASSWORD_ENV,
     arangoimport_jsonl,
     get_arangoimport_connection_args,
 )
@@ -223,3 +224,66 @@ class TestArangoimportJsonl:
         )
 
         assert result == {"created": 1234, "errors": 3, "ignored": 7, "updated": 56}
+
+
+def _recording_arangoimport(directory):
+    """A stand-in arangoimport that records the argv and password it received.
+
+    It runs as a real child process, so the test sees exactly what another
+    user's ``ps`` would see (the argv) and what reaches the child's environment.
+    """
+    record = directory / "record.txt"
+    script = directory / "arangoimport"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$@" > "{record}"\n'
+        f'printf "PASSWORD=%s\\n" "${ARANGOIMPORT_PASSWORD_ENV}" >> "{record}"\n'
+        'echo "created: 1"\n'
+    )
+    script.chmod(0o755)
+    return script, record
+
+
+class TestPasswordStaysOffTheCommandLine:
+    SECRET = "p@ss w0rd$x"  # scan-secrets: allow (test fixture)
+
+    def test_arangoimport_jsonl(self, tmp_path):
+        script, record = _recording_arangoimport(tmp_path)
+        f = tmp_path / "docs.jsonl"
+        f.write_text('{"_key":"1"}\n')
+
+        result = arangoimport_jsonl(
+            str(f),
+            "coll",
+            connection_args={
+                "endpoint": "https://db.example.invalid:8530",
+                "username": "alice",
+                "password": self.SECRET,
+                "database": "mydb",
+            },
+            arangoimport_bin=str(script),
+        )
+
+        lines = record.read_text().splitlines()
+        argv, received = lines[:-1], lines[-1]
+        assert result["created"] == 1
+        assert self.SECRET not in " ".join(argv)
+        assert argv[argv.index("--server.password") + 1] == f"@{ARANGOIMPORT_PASSWORD_ENV}@"
+        assert received == f"PASSWORD={self.SECRET}"
+
+    def test_empty_password_is_passed_as_empty(self, tmp_path):
+        script, record = _recording_arangoimport(tmp_path)
+        f = tmp_path / "docs.jsonl"
+        f.write_text('{"_key":"1"}\n')
+
+        arangoimport_jsonl(
+            str(f),
+            "coll",
+            connection_args={"endpoint": "http://h:1", "username": "root", "password": "", "database": "d"},
+            arangoimport_bin=str(script),
+        )
+
+        lines = record.read_text().splitlines()
+        argv, received = lines[:-1], lines[-1]
+        assert argv[argv.index("--server.password") + 1] == f"@{ARANGOIMPORT_PASSWORD_ENV}@"
+        assert received == "PASSWORD="
