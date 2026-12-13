@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `arangoimport_jsonl(..., db=...)` and the address pipeline's CSV edge loader
+  now import into the server the database object is connected to. They read
+  the host and credentials from attributes python-arango does not have, so
+  they used `ARANGO_*` environment variables or, failing those,
+  `http://localhost:8529` with an empty password, whatever `db` pointed at.
+  The scheme is kept, so an `https://` database is no longer contacted over
+  plain HTTP.
+- `get_arangoimport_connection_args(db)` takes every value from `db`, and
+  environment variables no longer override them. It raises `ValueError` for a
+  database it cannot read or one that authenticates with a superuser token,
+  instead of guessing. Without `db` it reads the environment and defaults as
+  before. The address pipeline falls back to inserting through `db` when the
+  connection cannot be read.
+
 ## [3.15.4] - 2026-12-12
 
 Works with `column-fingerprints` 0.2.
