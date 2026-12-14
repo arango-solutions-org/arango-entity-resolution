@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.7] - 2026-12-13
+
+Works with `column-fingerprints` 0.3.
+
+### Changed
+
+- The `column-fingerprints` requirement is now `>=0.1.0,<0.4.0`. Version 0.3.0
+  rewrites its rules' regexes so they read the same in SHACL, and no longer
+  accepts a digit from another script (such as Arabic-Indic) as a digit. No
+  type was added or renamed, so field profiling maps every type as before.
+
 ## [3.15.6] - 2026-12-13
 
 The `arangoimport` password no longer shows in the process list.
