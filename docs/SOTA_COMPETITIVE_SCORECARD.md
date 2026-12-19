@@ -1,7 +1,7 @@
 # State-of-the-Art and Competitive Scorecard
 
-**Evaluated:** December 3, 2026  
-**Release baseline:** `v3.12.2`  
+**Evaluated:** December 14, 2026  
+**Release baseline:** `v3.15.7`  
 **Overall competitive score:** **6.4/10 — differentiated mid-tier contender**
 
 The project now has one of the broadest **open, graph-native ER toolkits** rather
@@ -11,6 +11,17 @@ behavior: Splink remains ahead in probabilistic *tooling* — interactive model
 diagnostics and proven scale — though the modeling itself is now near parity;
 Zingg leads in learned blocking and active learning; and Senzing/AWS/commercial
 MDM platforms lead in entity-centric operation, scale, and governance.
+
+Re-evaluated at 3.15.7 on December 14, with every score held. Eleven releases
+since 3.12.2 mostly repaired capability this card already counted:
+cross-collection matching now visits every source record and keeps verdicts,
+the Workbench's review queue shows verdicts, and Optimize Thresholds learns
+from human verdicts only and saves the band it chooses. One finding cuts
+against the Workbench score already given: no wheel or sdist through 3.15.1
+contained its frontend, so the Workbench this card credited could not be
+reached from a PyPI install until 3.15.2. New capability (`arango-er demo`,
+standard-format field profiling, several matches per record in
+cross-collection matching) does not change any position against the leaders.
 
 Checked again on December 3, after a contributor's cleanup (PR #8) was merged.
 Hybrid blocking and cross-collection matching now apply every filter operator to
@@ -61,10 +72,10 @@ roadmap intent.
 | Probabilistic modeling / EM / TF | 9% | **8** | Near parity with Splink on modeling | Binary and categorical multi-level EM, posterior scoring, null semantics, TF adjustment, config-hashed persistence, bands inferred from the score distribution, an explicit and recorded reference population for `u`, and degenerate-fit detection on both estimation paths are shipped and benchmarked. FS loses to weighted scoring on text and wins on structured records via comparison levels — the binary model collapses there and is now flagged as unfit. FS's measured advantage is calibration: it holds at the shipped threshold where the weighted score does not. Splink still leads on interactive diagnostics and proven scale |
 | Blocking breadth and ANN | 8% | **8** | Leader in breadth | Nine exported strategies include native vector ANN and graph embeddings; six are selectable from pipeline config and four are library-only, now stated as such. Since 3.12.0 the pipeline's strategies can be combined in one run, and every strategy applies filters to both sides of a pair. Hybrid blocking no longer uses near-exact PHRASE retrieval. Rules are not learned |
 | Active learning | 5% | **5** | Behind Zingg | Verdicts mutate edges/clusters and tune LLM thresholds, but there is no uncertainty-sampled iterative matcher or blocker training loop |
-| Threshold tuning | 6% | **7** | Partial parity | Supervised selection and guarded unsupervised selection are wired, and comparison bands are placed automatically per field by trough detection, matching label-tuned placement without labels; the UI still lacks a labelled precision/recall/F1 operating curve, and selection correctly declines on unimodal product scores |
+| Threshold tuning | 6% | **7** | Partial parity | Supervised selection and guarded unsupervised selection are wired, and comparison bands are placed automatically per field by trough detection, matching label-tuned placement without labels; the UI still lacks a labelled precision/recall/F1 operating curve, and selection correctly declines on unimodal product scores. Held on December 14: Optimize Thresholds now chooses the band from human verdicts only (it fitted the model's own) and saves it for the next run; the UI still has no labelled precision/recall/F1 curve |
 | Cluster QA and repair | 6% | **6** | Partial parity | B-cubed, coherence/bridge analysis, suspect clusters, and repair operations exist; the graph-metric and policy suite is narrower than leaders |
-| Steward Workbench | 7% | **6** | OSS parity; behind MDM | Merge/split/remove, batch verdicts, audit, profiling, thresholds, and survivorship exist; workflow assignment, RBAC, and tenancy do not |
-| Explainability | 5% | **6** | Partial parity | FS waterfall, field evidence, TF effects, and optional graph evidence exist; explanations are not uniformly tied to the production scorer and structured why-not/history is incomplete |
+| Steward Workbench | 7% | **6** | OSS parity; behind MDM | Merge/split/remove, batch verdicts, audit, profiling, thresholds, and survivorship exist; workflow assignment, RBAC, and tenancy do not. Held on December 14: the frontend was absent from every PyPI install through 3.15.1, and four pages read fields nothing writes until 3.15.0; both fixed, and the position against the leaders is unchanged |
+| Explainability | 5% | **6** | Partial parity | FS waterfall, field evidence, TF effects, and optional graph evidence exist; explanations are not uniformly tied to the production scorer and structured why-not/history is incomplete. Held on December 14: a golden record's page now shows, per field, which source record supplied the value and the rule that chose it; still no why-not |
 | Incremental resolution | 6% | **6** | Partial parity | Resolve-and-commit and sequence-neutral maintenance are shipped; blocking is narrower than the batch stack and update-driven cluster retraction is open |
 | Entity-centric resolution / golden records | 7% | **5** | Behind Senzing/Quantexa | Survivorship and persistent golden records are useful, but the resolution model remains fundamentally record-pairwise |
 | Graph-context / collective matching | 7% | **6** | OSS niche leader | Shared-neighbor/path evidence and collective fixpoint resolution are wired but opt-in and not proven at Senzing-class maturity or scale. Up one on December 2: per-relation evidence (direction, weight, edge and vertex filters) is scored relation by relation and combined by weight. Neighbours can be compared by an attribute rather than by document id. Either scorer can use the evidence, and a relation without evidence on either side is unknown rather than a disagreement. Proven on a real two-import ontology fixture. Measured on OAEI Anatomy (December 2): the evidence discriminates (combined score 0.26 on true pairs against 0.06 on other candidates), but adds only 0.006 F1 under Fellegi-Sunter and lowers it as a weighted field, even with oracle neighbour identity. Two imports of one ontology, where URIs agree, remain unmeasured |
