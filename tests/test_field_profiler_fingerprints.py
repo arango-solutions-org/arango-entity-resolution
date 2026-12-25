@@ -29,6 +29,7 @@ _CARDS = [
 _IBANS = ["GB82 WEST 1234 5698 7654 32", "DE89 3704 0044 0532 0130 00", "FR14 2004 1010 0505 0001 3M02 606"] * 3
 _COUNTRIES = ["US", "GB", "DE", "FR", "JP", "CA", "BR", "IN", "MX", "NL"] * 2
 _ZIPS = ["02134", "10001", "94105", "60614", "73301", "33101"] * 3
+_LIBRARY = tuple(int(part) for part in column_fingerprints.__version__.split(".")[:2])
 
 
 def test_every_library_type_has_a_profile_type():
@@ -65,14 +66,17 @@ def test_header_decides_digit_codes():
     zips = classify_values(_ZIPS, field_name="zip")
     assert zips["type"] == "postal_code"
     assert zips["fingerprint"]["header_matched"] is True
-    # Five digits under a header that says nothing are left to the regex,
-    # unless a leading zero shows they are codes, not numbers.
+    # Five digits under a header that says nothing are left to the regex. A
+    # leading zero does not make them ZIP codes: zero-padded ids have one too.
     plain = [z for z in _ZIPS if not z.startswith("0")]
     assert classify_values(plain, field_name="zip")["type"] == "postal_code"
     quantities = classify_values(plain, field_name="qty")
     assert quantities["fingerprint"] is None
     assert quantities["type"] == "numeric"
-    assert classify_values(_ZIPS, field_name="qty")["type"] == "postal_code"
+    padded = classify_values(_ZIPS, field_name="qty")
+    # column-fingerprints before 0.4 took the leading zero as evidence.
+    expected = "numeric" if _LIBRARY >= (0, 4) else "postal_code"
+    assert padded["type"] == expected
 
 
 def test_unrecognised_fields_keep_their_regex_type_and_no_fingerprint():
