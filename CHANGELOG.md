@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.8] - 2026-12-25
+
+Works with `column-fingerprints` 0.4.
+
+### Changed
+
+- The `column-fingerprints` requirement is now `>=0.1.0,<0.5.0`. No type was
+  added or renamed, but with 0.4.0 installed some fields profile differently:
+  - Five-digit values with a leading zero, in a field whose name does not say
+    ZIP or postal code, are now `numeric` instead of `postal_code`, so a
+    generated configuration gives them less weight. Rename the field or set its
+    comparator if they are ZIP codes.
+  - Four-part version numbers (`1.2.3.4` in `app_version`) are no longer typed
+    as IP addresses. Year ranges and part numbers (`2014-2015`, `123-4567`) lose
+    their phone fingerprint, but the profiler's own pattern still types them
+    `phone`.
+  - Null markers such as `N/A` no longer stop a field from being recognised,
+    and a code field that holds one value throughout (a `state` that is always
+    `CA`) is now a `code`.
+
 ## [3.15.7] - 2026-12-13
 
 Works with `column-fingerprints` 0.3.
