@@ -9,6 +9,7 @@ Demonstrates the complete clustering service with:
 - Performance analysis
 """
 
+import pytest
 import sys
 import json
 import time
@@ -336,6 +337,7 @@ def test_cluster_validation():
     return True
 
 
+@pytest.mark.performance
 def test_clustering_performance():
     """Test clustering performance with larger datasets"""
     
