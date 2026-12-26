@@ -29,7 +29,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional
 
-from ...utils.scope import active_edges_query
+from ...utils.scope import active_edges_query, own_id_prefixes
 from ...utils.validation import validate_collection_name
 
 if TYPE_CHECKING:
@@ -186,12 +186,23 @@ class GAEWCCBackend:
 
     # ── Internal helpers ─────────────────────────────────────────────
 
-    def _count_suppressed_edges(self) -> int:
-        """How many edges carry a suppression verdict."""
+    def _count_excluded_edges(self) -> int:
+        """How many edges clustering must not follow.
+
+        Those with a suppression verdict, and those of another collection: a
+        shared edge collection holds both, and the engine cannot filter either.
+        """
+        bind_vars: Dict[str, Any] = {"@collection": self.edge_collection_name}
+        excluded = "e.suppressed == true"
+        if self.vertex_collection:
+            bind_vars["own_prefixes"] = own_id_prefixes(self.vertex_collection)
+            excluded += (
+                " OR NOT STARTS_WITH(e._from, @own_prefixes)"
+                " OR NOT STARTS_WITH(e._to, @own_prefixes)"
+            )
         cursor = self.db.aql.execute(
-            "FOR e IN @@collection FILTER e.suppressed == true "
-            "COLLECT WITH COUNT INTO n RETURN n",
-            bind_vars={"@collection": self.edge_collection_name},
+            f"FOR e IN @@collection FILTER {excluded} COLLECT WITH COUNT INTO n RETURN n",
+            bind_vars=bind_vars,
         )
         result = list(cursor)
         return int(result[0]) if result else 0
@@ -201,11 +212,11 @@ class GAEWCCBackend:
 
         The engine's ``loaddata`` endpoint accepts collection names only, so a
         ``FILTER e.suppressed != true`` cannot be pushed into the load. When any
-        suppressed edge exists, this materialises a temporary edge collection
+        edge has to be left out, this materialises a temporary edge collection
         holding just the active edges and returns its name; the caller loads that
         instead of the raw collection.
 
-        When nothing is suppressed the source collection is returned unchanged —
+        When nothing is excluded the source collection is returned unchanged —
         no copy is made, so the common case costs one COUNT query rather than a
         full duplication of what may be millions of edges.
 
@@ -214,10 +225,10 @@ class GAEWCCBackend:
         """
         # A scope cannot be pushed into the load either, and a projection is
         # the only way to keep other scopes' edges out of the engine.
-        suppressed = None if self.scope else self._count_suppressed_edges()
-        if suppressed == 0:
+        excluded = None if self.scope else self._count_excluded_edges()
+        if excluded == 0:
             logger.info(
-                "No suppressed edges in %s — loading it directly.",
+                "Every edge in %s may be followed — loading it directly.",
                 self.edge_collection_name,
             )
             return self.edge_collection_name
@@ -227,8 +238,8 @@ class GAEWCCBackend:
         )
         logger.info(
             "Materialising projection %s of the edges in %s that clustering may follow "
-            "(suppressed: %s, scope: %s).",
-            target, self.edge_collection_name, suppressed, self.scope,
+            "(excluded: %s, scope: %s).",
+            target, self.edge_collection_name, excluded, self.scope,
         )
 
         # Recreate rather than reuse: a stale projection from an earlier run

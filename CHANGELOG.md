@@ -27,6 +27,14 @@ Writing edges is 2.6 to 3 times as fast.
 
 ### Fixed
 
+- **Two collections resolved in one database no longer damage each other's
+  clusters.** The default edge and cluster collections have the same name for
+  every source collection, so resolving `products` after `customers` deleted the
+  customers' clusters and could join unrelated products that shared keys with
+  matching customers. Clustering, cluster validation and the MCP `get_clusters`
+  tool now consider only the collection they were asked about. If you resolved
+  several collections with the default names, run each one again.
+- `validate_clusters` no longer reports a pair a steward rejected as an error.
 - An edge the server refuses is logged and no longer counted as created. Before,
   `create_edges` and address matching counted it and said nothing.
 - When a batch of address edges failed, its edges were sent again with every later

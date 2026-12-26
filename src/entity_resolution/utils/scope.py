@@ -85,6 +85,21 @@ def record_in_scope_conditions(
     return conditions
 
 
+#: What a record id starts with when the code that wrote it was given no
+#: collection. Pipelines before 3.11.0 wrote every edge and cluster this way.
+PLACEHOLDER_PREFIX = "vertices/"
+
+
+def own_id_prefixes(vertex_collection: str) -> List[str]:
+    """How the ids of a collection's records may start.
+
+    The placeholder counts as the collection's own: nothing says whose it is,
+    and leaving it out would empty the clusters of a database that has not run
+    ``scripts/migrations/002_repoint_vertices_edges.py``.
+    """
+    return [f"{vertex_collection}/", PLACEHOLDER_PREFIX]
+
+
 def active_edges_query(
     edge_collection: str,
     vertex_collection: Optional[str],
@@ -94,22 +109,34 @@ def active_edges_query(
 ) -> str:
     """The query every clustering path uses to read the edges it may follow.
 
-    Unscoped, that is every edge without a "not a match" verdict. Scoped, it is
-    those edges whose two endpoint records are both in scope. The scoped form
+    That is every edge without a "not a match" verdict whose two records are both
+    in ``vertex_collection``. Edge collections get shared (the pipeline's default
+    is one name for every collection), and clusters are lists of bare keys, so
+    following another collection's edges clustered this collection's unrelated
+    records that happened to have the same keys. :func:`own_id_prefixes` says
+    which ids count. Only with no ``vertex_collection`` is every active edge read.
+
+    Scoped, both records must also be in scope. The scoped form
     starts from the in-scope records, so each edge is read once through the
     edge index on ``_from``, and resolves the other endpoint with ``DOCUMENT``.
     ``tail`` is what to do with each edge ``e``, such as a ``RETURN``.
     """
     bind_vars["@edges"] = edge_collection
     if not scope:
-        return f"FOR e IN @@edges FILTER e.suppressed != true {tail}"
+        ours = ""
+        if vertex_collection:
+            bind_vars["own_prefixes"] = own_id_prefixes(vertex_collection)
+            ours = "AND STARTS_WITH(e._from, @own_prefixes) AND STARTS_WITH(e._to, @own_prefixes) "
+        return f"FOR e IN @@edges FILTER e.suppressed != true {ours}{tail}"
     if not vertex_collection:
         raise ValueError("a scoped clustering run needs vertex_collection to resolve edge endpoints")
     bind_vars["@vertices"] = vertex_collection
+    bind_vars["vertex_prefix"] = f"{vertex_collection}/"
     here = " AND ".join(record_in_scope_conditions("v", scope, bind_vars))
     there = " AND ".join(record_in_scope_conditions("o", scope, bind_vars))
     return (
         "FOR v IN @@vertices FILTER " + here + " "
         "FOR e IN @@edges FILTER e._from == v._id AND e.suppressed != true "
+        "AND STARTS_WITH(e._to, @vertex_prefix) "
         "LET o = DOCUMENT(e._to) FILTER " + there + " " + tail
     )
