@@ -626,3 +626,94 @@ def test_collective_enabled_flag_is_reachable_from_run():
         "ConfigurableERPipeline.run() never calls run_collective(), so "
         "collective.enabled cannot take effect"
     )
+
+
+# ---------------------------------------------------------------------------
+# 5. Every internal call fits the signature of what it calls.
+# ---------------------------------------------------------------------------
+
+
+def _package_modules():
+    """(module, parsed source) for every importable module of the package."""
+    import ast
+    from pathlib import Path
+
+    import entity_resolution
+
+    for info in pkgutil.walk_packages(entity_resolution.__path__, "entity_resolution."):
+        try:
+            module = importlib.import_module(info.name)
+        except ImportError:
+            continue  # an optional extra is not installed
+        yield module, ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+
+
+def _imported_names(module, tree):
+    """Names bound by ``from x import y`` anywhere in the module, functions included."""
+    import ast
+
+    names = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        try:
+            source = importlib.import_module(
+                "." * node.level + (node.module or ""), module.__package__
+            )
+        except ImportError:
+            continue
+        for alias in node.names:
+            if hasattr(source, alias.name):
+                names[alias.asname or alias.name] = getattr(source, alias.name)
+    return names
+
+
+def _bad_calls(module, tree):
+    """(number of calls checked, those whose arguments the callee rejects)."""
+    import ast
+
+    names = {**vars(module), **_imported_names(module, tree)}
+    checked, bad = 0, []
+    for call in ast.walk(tree):
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
+            continue
+        target = names.get(call.func.id)
+        if not callable(target) or not str(
+            getattr(target, "__module__", "")
+        ).startswith("entity_resolution"):
+            continue
+        try:
+            signature = inspect.signature(target)
+        except (TypeError, ValueError):
+            continue
+        positional = [a for a in call.args if not isinstance(a, ast.Starred)]
+        keywords = {k.arg: None for k in call.keywords if k.arg}
+        unpacked = len(positional) < len(call.args) or len(keywords) < len(call.keywords)
+        bind = signature.bind_partial if unpacked else signature.bind
+        checked += 1
+        try:
+            bind(*positional, **keywords)
+        except TypeError as exc:
+            bad.append(f"{module.__name__}:{call.lineno} {call.func.id}(): {exc}")
+    return checked, bad
+
+
+def test_internal_calls_match_the_signatures_they_call():
+    """``embedding-benchmark`` and address clustering passed arguments that do not
+    exist, and failed on every run: each had only tests that stubbed the call."""
+    checked, bad = 0, []
+    for module, tree in _package_modules():
+        n, found = _bad_calls(module, tree)
+        checked += n
+        bad += found
+    assert not bad, "\n".join(bad)
+    assert checked > 500, f"only {checked} calls checked; the scan has gone blind"
+
+
+def test_the_call_check_catches_a_wrong_keyword():
+    import ast
+
+    from entity_resolution.services import address_er_service
+
+    tree = ast.parse("WCCClusteringService(db=db, algorithm='python_dfs')")
+    assert "algorithm" in _bad_calls(address_er_service, tree)[1][0]

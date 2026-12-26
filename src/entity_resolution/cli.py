@@ -567,8 +567,7 @@ def migrate(status_only, target, database, host, port, username, password):
 def address_resolve(collection, edge_collection, config_path, max_block_size, cluster, **conn_kwargs):
     """Run address entity resolution pipeline."""
     try:
-        conn_args = _resolve_connection_args(**conn_kwargs)
-        db = get_database(**conn_args)
+        db = _get_db_from_options(**conn_kwargs)
 
         if config_path:
             from .core.address_pipeline import AddressERPipeline
@@ -633,8 +632,7 @@ def embedding_benchmark(collection, fields, model, limit, batch_size, **conn_kwa
     import time as _time
 
     try:
-        conn_args = _resolve_connection_args(**conn_kwargs)
-        db = get_database(**conn_args)
+        db = _get_db_from_options(**conn_kwargs)
 
         field_list = [f.strip() for f in fields.split(",")]
         cursor = db.aql.execute(
@@ -654,21 +652,16 @@ def embedding_benchmark(collection, fields, model, limit, batch_size, **conn_kwa
 
         click.echo(f"Benchmarking {len(texts)} texts with {model} ...")
 
-        svc = EmbeddingService(
-            db=db,
-            collection=collection,
-            model_name=model,
-            batch_size=batch_size,
-            device="auto",
-        )
+        svc = EmbeddingService(model_name=model, device="auto", batch_size=batch_size)
+        encoder = svc.model  # loads on first access: keep that out of the timing
 
         start = _time.time()
-        embeddings = svc.model.encode(texts, batch_size=batch_size, show_progress_bar=False)
+        embeddings = encoder.encode(texts, batch_size=batch_size, show_progress_bar=False)
         elapsed = _time.time() - start
 
         result = {
             "model": model,
-            "device": svc.resolved_device,
+            "device": svc.device,
             "records": len(texts),
             "batch_size": batch_size,
             "embedding_dim": embeddings.shape[1] if hasattr(embeddings, "shape") else "?",
