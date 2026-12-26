@@ -1,6 +1,6 @@
 # Product Requirements and Roadmap
 
-This document captures the shipped baseline through `v3.9.0` and the forward-looking product roadmap.
+This document captures the currently shipped scope and the forward-looking product roadmap.
 
 ---
 
@@ -31,7 +31,7 @@ Provide a practical, ArangoDB-native entity-resolution toolkit that supports:
 
 ---
 
-## Shipped Scope Through 3.9.0
+## Shipped Scope
 
 ### Core Resolution Workflow
 
@@ -291,9 +291,8 @@ cannot overlap or skip documents.
 
 Throughput is still modest: ~19 minutes (1,160 s) for 66,879 records against ~7 seconds
 for 4,910. Candidate pairs are also still materialised in client memory before
-deduplication, though `iter_candidates()` offers a streaming path. The README's
-1M-records figure remains unsubstantiated and claims above roughly 50k records
-should cite measurements. See `docs/BENCHMARKS.md#scale-limits`.
+deduplication, though `iter_candidates()` offers a streaming path. Claims above
+roughly 50k records must cite measurements. See `docs/BENCHMARKS.md#scale-limits`.
 
 ### FR-8. Steward Workbench UI
 
@@ -345,9 +344,9 @@ that directory contains. Unknown request fields are rejected rather than ignored
 
 ---
 
-## Roadmap Beyond 3.9.0
+## Roadmap
 
-These items remain forward-looking and are not part of the currently shipped `3.9.0` baseline.
+These items remain forward-looking and are not part of the currently shipped scope.
 
 ### Centralized Enterprise ER Service (v4.x)
 
@@ -457,4 +456,4 @@ The current product is successful when users can:
 
 ---
 
-**Last Updated:** December 1, 2026
+**Last Updated:** December 26, 2026
