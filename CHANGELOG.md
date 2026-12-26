@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.9] - 2026-12-25
+
+Works with `column-fingerprints` 0.5.
+
+### Changed
+
+- The `column-fingerprints` requirement is now `>=0.1.0,<0.6.0`. With 0.5.0
+  installed, the field profiler recognises six more formats:
+  - Dates written `31.12.2020`, `31-12-2020` or `12-31-2020` are now `date`. The
+    profiler's own pattern typed them `phone`, which compared their digits with
+    phone priors. A field where every date fits both day-first and month-first
+    order, and has no dots, keeps its old type.
+  - Times of day (`09:41`, `09:41:00`) are now `date`, compared exactly, instead
+    of `short_string`.
+  - Years, latitudes and longitudes stay `numeric` and now report a fingerprint.
+
 ## [3.15.8] - 2026-12-25
 
 Works with `column-fingerprints` 0.4.

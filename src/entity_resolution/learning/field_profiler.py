@@ -94,6 +94,13 @@ FINGERPRINT_TYPES: Dict[str, str] = {
     "iso_date": "date",
     "iso_timestamp": "date",
     "unix_epoch": "date",
+    "mdy_date": "date",
+    "dmy_date": "date",
+    "iso_time": "date",
+    # Plain numbers the library names from the header; compared as before.
+    "year": "numeric",
+    "latitude": "numeric",
+    "longitude": "numeric",
     # Exact after upper/strip: a URL's punctuation is part of the value.
     "url": "id",
     **{
