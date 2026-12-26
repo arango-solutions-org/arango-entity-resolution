@@ -586,6 +586,16 @@ class AddressERService:
 
         return blocks, total_addresses, skip_stats
 
+    def _street_key_aql(self) -> str:
+        """AQL for the street part of a block key: upper case, no punctuation, single spaces.
+
+        Case first, or the lower-case letters go with the punctuation. Spaces stay, or
+        "1 23RD ST" and "12 3RD ST" are one street. ``\\\\s`` because AQL takes one
+        backslash off, and reads ``\\s`` as the letter s.
+        """
+        letters = f"REGEX_REPLACE(UPPER(addr.{self.street_field}), '[^A-Z0-9\\\\s]', '')"
+        return f"TRIM(REGEX_REPLACE({letters}, '\\\\s+', ' '))"
+
     def _find_duplicate_addresses_single_query(
         self,
         max_block_size: int,
@@ -599,7 +609,7 @@ class AddressERService:
             FILTER addr.{self.city_field} != null
             FILTER addr.{self.state_field} != null
 
-            LET norm_street = REGEX_REPLACE(UPPER(TRIM(addr.{self.street_field})), '[^A-Z0-9\\s]', '')
+            LET norm_street = {self._street_key_aql()}
             LET norm_city = UPPER(TRIM(addr.{self.city_field}))
             LET state = UPPER(TRIM(addr.{self.state_field}))
             LET zip5 = SUBSTRING(REGEX_REPLACE(addr.{self.postal_code_field}, '[^0-9]', ''), 0, 5)
@@ -677,7 +687,7 @@ class AddressERService:
                 FILTER addr.{self.city_field} != null
                 FILTER addr.{self.state_field} != null
 
-                LET norm_street = REGEX_REPLACE(UPPER(TRIM(addr.{self.street_field})), '[^A-Z0-9\\s]', '')
+                LET norm_street = {self._street_key_aql()}
                 LET norm_city = UPPER(TRIM(addr.{self.city_field}))
                 LET state = UPPER(TRIM(addr.{self.state_field}))
                 LET zip5 = SUBSTRING(REGEX_REPLACE(addr.{self.postal_code_field}, '[^0-9]', ''), 0, 5)

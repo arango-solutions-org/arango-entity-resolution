@@ -40,10 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arango-er address-resolve` failed on every run, and so did address resolution with
   clustering from Python or a pipeline config. Both work, and `AddressERPipeline`
   reports the clusters and pairs it found instead of none.
-- Address matching deleted lower-case letters from street names, so `100 Main
-  Street` and `100 Maple Square` in the same city and postal code were merged.
-  **Results change for mixed-case data:** run address resolution again. Upper-case
-  data gives the same results as before.
+- Address matching merged different streets in the same city, state and postal code:
+  - It deleted lower-case letters, so `100 Main Street` and `100 Maple Square` were
+    one street.
+  - It deleted spaces, so `1 23RD ST` and `12 3RD ST` were one street. Repeated
+    spaces still count as one, but `100 MAINSTREET` no longer matches
+    `100 MAIN STREET`.
+
+  **Results change: run address resolution again.** Clusters already stored may
+  contain addresses that these two faults merged.
 - `EmbeddingService` no longer needs database credentials to compute embeddings. It
   opens the configured database when embeddings are read or stored.
 

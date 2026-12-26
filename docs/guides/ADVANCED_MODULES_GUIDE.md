@@ -109,8 +109,9 @@ in a pipeline's `blocking` section. Every entry needs its own `collection`.
 
 Config-driven address entity resolution pipeline. Wraps `AddressERService` with YAML configuration, progress callbacks, and structured result metadata.
 
-> **Known issue: spaces in street names are ignored.** `1 23RD ST` and `12 3RD ST`
-> are treated as the same street when the city, state and postal code also match.
+Two addresses match when street, city, state and the first five digits of the postal
+code are equal. Case, punctuation and repeated spaces in the street are ignored;
+abbreviations are not expanded, so `100 Main St` and `100 Main Street` do not match.
 
 ### API
 
