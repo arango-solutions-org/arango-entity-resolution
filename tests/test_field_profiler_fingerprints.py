@@ -35,7 +35,7 @@ _LIBRARY = tuple(int(part) for part in column_fingerprints.__version__.split("."
 def test_every_library_type_has_a_profile_type():
     library = {spec.spec_id for spec in column_fingerprints.UNIVERSAL_SPECS}
     assert library <= set(FINGERPRINT_TYPES)
-    if _LIBRARY >= (0, 5):  # Earlier versions lack the last few types.
+    if _LIBRARY >= (0, 6):  # Earlier versions lack the last few types.
         assert set(FINGERPRINT_TYPES) == library
 
 
@@ -114,6 +114,27 @@ def test_dates_times_years_and_positions(field, values, spec_id, ftype):
     result = classify_values(values * 5, field_name=field)
     assert result["fingerprint"]["id"] == spec_id
     assert result["type"] == ftype
+
+
+@pytest.mark.skipif(_LIBRARY < (0, 6), reason="needs column-fingerprints 0.6")
+@pytest.mark.parametrize(
+    ("values", "spec_id"),
+    [
+        (["12/31/20", "1/15/21", "2/20/21"], "mdy_short_date"),
+        (["31.12.99", "15.10.98", "20.11.97"], "dmy_short_date"),
+        (["2020/12/31", "2020/10/15", "2021/11/20"], "ymd_date"),
+        (["12/31/2020 14:30", "1/15/2021 9:05", "2/20/2021 23:59"], "mdy_timestamp"),
+        (["31.12.2020 14:30", "15.10.2020 09:05", "20.11.2021 23:59"], "dmy_timestamp"),
+        (["2020/12/31 14:30", "2020/10/15 09:05", "2021/11/20 23:59"], "ymd_timestamp"),
+        (["12/31/20 2:30 PM", "1/15/21 9:05 AM", "2/20/21 11:59 PM"], "mdy_short_timestamp"),
+        (["31/12/99 14:30", "15/10/98 09:05", "20/11/97 23:59"], "dmy_short_timestamp"),
+        (["2020-12-31 14:30", "2020-10-15 09:05", "2021-11-20 23:59"], "iso_timestamp"),
+    ],
+)
+def test_short_years_year_first_and_times_after_dates(values, spec_id):
+    result = classify_values(values * 5, field_name="created_date")
+    assert result["fingerprint"]["id"] == spec_id
+    assert result["type"] == "date"
 
 
 def test_profile_reports_the_fingerprint_per_field():

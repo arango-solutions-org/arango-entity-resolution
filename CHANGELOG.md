@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.10] - 2026-12-26
+
+Works with `column-fingerprints` 0.6.
+
+### Changed
+
+- The `column-fingerprints` requirement is now `>=0.1.0,<0.7.0`. With 0.6.0
+  installed, the field profiler recognises more dates and timestamps:
+  - Dates with the year first (`2020/12/31`) and dates followed by a time
+    (`12/31/2020 14:30`, `31.12.2020 14:30`, `2020/12/31 14:30`) are now `date`,
+    compared exactly, instead of `short_string`. With AM or PM
+    (`12/31/20 2:30 PM`) they were typed `address`.
+  - Dates such as `31.12.99` are now `date` instead of `code`: they were taken for
+    version numbers.
+  - `12/31/20` and `2020-12-31 14:30` stay `date` and now report a fingerprint.
+  - A field where every date fits more than one order keeps its old type.
+
 ## [3.15.9] - 2026-12-25
 
 Works with `column-fingerprints` 0.5.
