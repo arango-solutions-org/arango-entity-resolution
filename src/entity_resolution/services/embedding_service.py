@@ -119,7 +119,8 @@ class EmbeddingService:
             device: Device for pytorch inference ('cpu', 'cuda', 'mps', or 'auto')
             embedding_field: Field name for storing embeddings in legacy mode 
                 (default: 'embedding_vector')
-            db_manager: Optional DatabaseManager instance for database operations
+            db_manager: Optional DatabaseManager for reading and storing embeddings. If None,
+                the configured one is opened on first use; encoding alone never needs it.
             multi_resolution_mode: If True, enables multi-resolution embeddings (coarse + fine)
                 If False, uses legacy single embedding_vector field (default: False)
             coarse_model_name: Model name for coarse embeddings (required if multi_resolution_mode=True)
@@ -190,7 +191,7 @@ class EmbeddingService:
         self.batch_size = batch_size
         self.max_batch_size = max_batch_size
         self.profile = profile
-        self.db_manager = db_manager or DatabaseManager()
+        self._db_manager = db_manager
         self.serializer = serializer  # Optional tuple serializer
         
         # Legacy mode configuration
@@ -236,6 +237,17 @@ class EmbeddingService:
             )
         if serializer:
             self.logger.info("Using TupleEmbeddingSerializer for deterministic serialization")
+
+    @property
+    def db_manager(self) -> DatabaseManager:
+        """The database manager, opened on first use so encoding needs no credentials."""
+        if self._db_manager is None:
+            self._db_manager = DatabaseManager()
+        return self._db_manager
+
+    @db_manager.setter
+    def db_manager(self, value: Optional[DatabaseManager]) -> None:
+        self._db_manager = value
 
     def resolve_device(self, requested: str) -> str:
         """

@@ -169,3 +169,101 @@ def test_run_uses_csv_or_api_edge_loading_and_optional_clustering(monkeypatch) -
     assert out2["edges_created"] == 7
     assert out2["clusters_found"] is None
 
+
+
+class _AddressDB(_FakeDB):
+    """The database wire: blocks for the blocking query, stored edges for the rest."""
+
+    def __init__(self, blocks: List[Dict[str, Any]]):
+        super().__init__()
+        self.aql = self
+        self.blocks = blocks
+        self.queries: List[str] = []
+
+    def execute(self, query, bind_vars=None, **kwargs):
+        self.queries.append(str(query))
+        if "block_key" in query:
+            return list(self.blocks)
+        if "RETURN {from: e._from, to: e._to}" in query:
+            edges = self._collections["address_sameAs"].inserted
+            return [{"from": e["_from"], "to": e["_to"]} for e in edges]
+        return []
+
+
+_BLOCKS = [
+    {"block_key": "k1", "addresses": ["addresses/1", "addresses/2", "addresses/3"], "size": 3},
+    {"block_key": "k2", "addresses": ["addresses/4", "addresses/5"], "size": 2},
+]
+
+
+def _address_resolve(monkeypatch, *options: str) -> Dict[str, Any]:
+    """Run ``arango-er address-resolve`` with only the server and the clock faked."""
+    import json
+
+    from click.testing import CliRunner
+
+    from entity_resolution import cli
+    from entity_resolution.mcp import connection
+
+    db = _AddressDB(_BLOCKS)
+
+    class Client:
+        def __init__(self, hosts):
+            assert hosts == "http://db.example:8529"
+
+        def db(self, name, username, password):
+            assert (name, username, password) == ("er", "u", "p")
+            return db
+
+    monkeypatch.setattr(cli, "ArangoClient", Client)
+    monkeypatch.setattr(connection, "check_reachable", lambda hosts: None)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    result = CliRunner().invoke(cli.main, [
+        "address-resolve", "--host", "db.example", "--port", "8529", "--database", "er",
+        "--username", "u", "--password", "p", "--collection", "addresses", *options,
+    ])
+    assert result.exit_code == 0, result.output
+    return json.loads(result.output[result.output.index("{"):])
+
+
+def test_address_resolve_command_clusters_by_default(monkeypatch) -> None:
+    out = _address_resolve(monkeypatch)
+    assert out["total_pairs"] == 4
+    assert out["edges_created"] == 4
+    assert out["cluster_count"] == 2
+    assert sorted(out["clusters"]) == [["1", "2", "3"], ["4", "5"]]
+
+
+def test_address_resolve_command_without_clustering(monkeypatch) -> None:
+    out = _address_resolve(monkeypatch, "--no-cluster")
+    assert out["edges_created"] == 4
+    assert out["cluster_count"] == 0
+
+
+def _street_normalisers() -> List[str]:
+    """The AQL line that normalises the street, for each of the two blocking modes."""
+    import inspect
+
+    lines = [
+        line for line in inspect.getsource(AddressERService).splitlines()
+        if "LET norm_street" in line
+    ]
+    assert len(lines) == 2
+    return lines
+
+
+def test_street_is_uppercased_before_other_characters_are_stripped() -> None:
+    """The other order deleted lower-case letters: '100 Main Street' and
+    '100 Maple Square' both became '100MS' and were merged."""
+    for line in _street_normalisers():
+        assert "REGEX_REPLACE(UPPER(" in line
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "KNOWN BUG: AQL receives '\\s' with one backslash and reads it as the letter s, so "
+    "spaces are stripped: '1 23RD ST' and '12 3RD ST' share a key and are merged. "
+    "Remove when the space survives, with runs of spaces collapsed."
+))
+def test_street_normalisation_keeps_the_spaces() -> None:
+    for line in _street_normalisers():
+        assert r"0-9\\\\s" in line or "0-9 ]" in line

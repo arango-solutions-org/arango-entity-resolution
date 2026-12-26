@@ -219,8 +219,10 @@ class AddressERService:
             {
                 'blocks_found': int,
                 'addresses_matched': int,
+                'total_pairs': int,
                 'edges_created': int,
-                'clusters_found': Optional[int],
+                'clusters_found': Optional[int],  # None when cluster=False
+                'clusters': List[List[str]],
                 'runtime_seconds': float
             }
         
@@ -250,16 +252,14 @@ class AddressERService:
         blocks, total_addresses, skip_stats = self._find_duplicate_addresses(effective_max_block_size)
         results['blocks_found'] = len(blocks)
         results['addresses_matched'] = total_addresses
+        results['total_pairs'] = sum(len(a) * (len(a) - 1) // 2 for a in blocks.values())
         results['blocks_skipped_max_size'] = skip_stats['blocks_skipped_max_size']
         results['largest_skipped_block_size'] = skip_stats['largest_skipped_block_size']
         results['skipped_block_samples'] = skip_stats['skipped_block_samples']
         
         # Phase 2: Edge Creation
         edges_created = 0
-        estimated_edges = sum(
-            (len(addrs) * (len(addrs) - 1)) // 2
-            for addrs in blocks.values()
-        )
+        estimated_edges = results['total_pairs']
         
         if create_edges:
             self.logger.info("Phase 2: Creating sameAs edges...")
@@ -305,8 +305,10 @@ class AddressERService:
             clusters = self._cluster_addresses(min_cluster_size)
             clusters_found = len(clusters)
             results['clusters_found'] = clusters_found
+            results['clusters'] = clusters
         else:
             results['clusters_found'] = None
+            results['clusters'] = []
         
         results['runtime_seconds'] = round(time.time() - start_time, 2)
         
@@ -597,7 +599,7 @@ class AddressERService:
             FILTER addr.{self.city_field} != null
             FILTER addr.{self.state_field} != null
 
-            LET norm_street = UPPER(REGEX_REPLACE(TRIM(addr.{self.street_field}), '[^A-Z0-9\\s]', ''))
+            LET norm_street = REGEX_REPLACE(UPPER(TRIM(addr.{self.street_field})), '[^A-Z0-9\\s]', '')
             LET norm_city = UPPER(TRIM(addr.{self.city_field}))
             LET state = UPPER(TRIM(addr.{self.state_field}))
             LET zip5 = SUBSTRING(REGEX_REPLACE(addr.{self.postal_code_field}, '[^0-9]', ''), 0, 5)
@@ -675,7 +677,7 @@ class AddressERService:
                 FILTER addr.{self.city_field} != null
                 FILTER addr.{self.state_field} != null
 
-                LET norm_street = UPPER(REGEX_REPLACE(TRIM(addr.{self.street_field}), '[^A-Z0-9\\s]', ''))
+                LET norm_street = REGEX_REPLACE(UPPER(TRIM(addr.{self.street_field})), '[^A-Z0-9\\s]', '')
                 LET norm_city = UPPER(TRIM(addr.{self.city_field}))
                 LET state = UPPER(TRIM(addr.{self.state_field}))
                 LET zip5 = SUBSTRING(REGEX_REPLACE(addr.{self.postal_code_field}, '[^0-9]', ''), 0, 5)
@@ -1024,7 +1026,7 @@ class AddressERService:
             # they were "vertices/<key>", which golden records then inherited.
             vertex_collection=self.collection,
             min_cluster_size=min_cluster_size,
-            algorithm='python_dfs'  # Use Python DFS for reliability
+            backend='python_dfs'  # Use Python DFS for reliability
         )
         
         clusters = clustering_service.cluster(store_results=True)

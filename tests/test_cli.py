@@ -2084,3 +2084,61 @@ def test_cli_benchmark_outputs_results(runner: CliRunner, monkeypatch: pytest.Mo
     assert payload["metadata"]["collection"] == "companies"
     assert payload["output_files"]["json"] == "a.json"
 
+
+def test_cli_embedding_timing_runs_the_real_service(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the server and the downloaded model are faked. The command once passed
+    EmbeddingService arguments it does not take, and could not run at all."""
+    import numpy as np
+
+    from entity_resolution.mcp import connection
+    from entity_resolution.services import embedding_service
+
+    class Db:
+        aql = property(lambda self: self)
+
+        def execute(self, query, bind_vars):
+            assert bind_vars == {"@col": "companies", "lim": 2}
+            return iter([{"name": "Acme", "city": "Boston"}, {"name": "Beta", "city": "Austin"}])
+
+        def properties(self):
+            return {}
+
+    class Client:
+        def __init__(self, hosts):
+            pass
+
+        def db(self, name, username, password):
+            return Db()
+
+    class Model:
+        def __init__(self, name, device):
+            self.device = device
+
+        def get_sentence_embedding_dimension(self):
+            return 3
+
+        def encode(self, texts, batch_size, show_progress_bar):
+            assert texts == ["Acme Boston", "Beta Austin"]
+            return np.zeros((len(texts), 3))
+
+    def no_configured_database():
+        raise AssertionError("encoding must not open the configured database")
+
+    monkeypatch.setattr(cli_module, "ArangoClient", Client)
+    monkeypatch.setattr(connection, "check_reachable", lambda hosts: None)
+    monkeypatch.setattr(embedding_service, "SentenceTransformer", Model)
+    monkeypatch.setattr(embedding_service, "SENTENCE_TRANSFORMERS_AVAILABLE", True)
+    monkeypatch.setattr(embedding_service, "DatabaseManager", no_configured_database)
+
+    result = runner.invoke(cli_module.main, [
+        "embedding-benchmark", "--host", "db.example", "--database", "er", "--password", "p",
+        "--collection", "companies", "--fields", "name,city", "--limit", "2",
+    ])
+
+    assert result.exit_code == 0, result.output
+    payload = _extract_json_block(result.output)
+    assert payload["records"] == 2
+    assert payload["embedding_dim"] == 3
+    assert payload["device"] in {"cpu", "cuda", "mps"}
