@@ -1,5 +1,8 @@
 # Comprehensive Project Review — ArangoDB Entity Resolution
 
+> **Historical document** from June 2026, kept for reference and not updated.
+> For the current state, see [the Project Health Scorecard](../PROJECT_HEALTH_SCORECARD.md).
+
 **Date:** June 1, 2026
 **Reviewed version:** `3.5.1`
 **Scope:** Architecture, code quality (duplication / orphan / hardwiring), security, documentation consistency, PRD gaps, and the web UI.

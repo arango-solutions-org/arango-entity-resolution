@@ -2,7 +2,7 @@
 
 **Scope:** Full review of the arango-entity-resolution project (v3.5.1): core ER pipeline, AI/ML capabilities, UI, engineering quality, and a gap analysis against the 2025–2026 state of the art (Splink, Zingg, Senzing, Quantexa, Tamr, AWS Entity Resolution, recent LLM-ER research).
 
-> **Historical baseline:** This review records the June 2026 state. For the
+> **Historical document.** This review records the June 2026 state. For the
 > current assessment, see the [Project Health Scorecard](PROJECT_HEALTH_SCORECARD.md)
 > and [SOTA and Competitive Scorecard](SOTA_COMPETITIVE_SCORECARD.md), evaluated
 > August 6, 2026.

@@ -1,5 +1,8 @@
 # Pre-Push Hook Issue - Import-Time Config Loading
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the Git Hooks page](GIT_HOOKS.md).
+
 **Date:** December 2, 2025 
 **Status:** **KNOWN ISSUE** - Workaround in place 
 **Impact:** Pre-push hook fails without database credentials

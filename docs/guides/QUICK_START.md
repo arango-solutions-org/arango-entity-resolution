@@ -1,10 +1,13 @@
 # Quick Start Guide
 
-Current quick start for `arango-entity-resolution` `v3.5.1`.
+Run your first pipeline from the command line. For a self-contained Python example
+with sample records, see [Try it in five minutes](../../README.md#try-it-in-five-minutes).
 
 ---
 
 ## 1. Install
+
+You need Python 3.11 or later and an ArangoDB server (3.12 for vector blocking).
 
 ```bash
 pip install arango-entity-resolution
@@ -16,6 +19,7 @@ Optional extras:
 pip install "arango-entity-resolution[mcp]"
 pip install "arango-entity-resolution[llm]"
 pip install "arango-entity-resolution[ml]"
+pip install "arango-entity-resolution[ui]"
 ```
 
 ## 2. Point the Library at ArangoDB
@@ -32,7 +36,8 @@ export ARANGO_DATABASE=your-database
 
 ## 3. Run a Pipeline
 
-Create a config file:
+Save this as `er_config.yaml`. It assumes a `companies` collection whose records
+have `name` and `city`:
 
 ```yaml
 entity_resolution:
@@ -42,7 +47,7 @@ entity_resolution:
   cluster_collection: "companies_clusters"
   blocking:
     strategy: "exact"
-    fields: ["name", "city"]
+    fields: ["city"]        # only compare records in the same city
   similarity:
     algorithm: "jaro_winkler"
     threshold: 0.85
@@ -73,6 +78,12 @@ List stored clusters:
 arango-er clusters --collection companies --limit 20
 ```
 
+Review them in the browser (needs the `[ui]` extra):
+
+```bash
+arango-er ui --open
+```
+
 ## 5. Export Results
 
 ```bash
@@ -85,7 +96,9 @@ This writes:
 
 ## 6. Run a Blocking Benchmark
 
-Create a ground-truth file:
+This compares exact blocking with BM25 blocking, so it needs an ArangoSearch view
+over the collection; [Custom Collections](CUSTOM_COLLECTIONS_GUIDE.md) shows how to
+create one. Create a ground-truth file:
 
 ```json
 [
@@ -133,6 +146,9 @@ similarity:
 
 ### Active Learning
 
+Sends uncertain pairs to an LLM. Needs the `[llm]` extra and a provider: see the
+[Provider Matrix](PROVIDER_MATRIX.md#llm-providers).
+
 ```yaml
 active_learning:
   enabled: true
@@ -147,5 +163,7 @@ active_learning:
 ## Related Docs
 
 - [API Reference](../api/API_REFERENCE.md)
-- [Testing Guide](../TESTING.md)
+- [Custom Collections Guide](CUSTOM_COLLECTIONS_GUIDE.md)
+- [Advanced Modules Guide](ADVANCED_MODULES_GUIDE.md)
+- [Performance Guide](PERFORMANCE_GUIDE.md)
 - [README](../../README.md)

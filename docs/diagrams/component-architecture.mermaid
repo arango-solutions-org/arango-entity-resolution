@@ -1,7 +1,7 @@
 graph TB
     subgraph "AI Agent Layer"
         AIAgents[AI Agents<br/>Claude / Cursor / Gemini / GPT-4]
-        MCPServer[MCP Server<br/>arango-er-mcp<br/>7 tools · 2 resources]
+        MCPServer[MCP Server<br/>arango-er-mcp<br/>17 tools · 2 resources]
         AIAgents <--> MCPServer
     end
 
@@ -18,8 +18,8 @@ graph TB
 
     subgraph "Core Services Layer"
         BlockingService[Blocking Service<br/>Exact · BM25 · Vector · Geo · Graph · LSH]
-        SimilarityService[Similarity Service<br/>Jaro-Winkler · Levenshtein · Jaccard<br/>Weighted Fellegi-Sunter Scoring]
-        ClusteringService[Clustering Service<br/>WCC — Python DFS + AQL Graph]
+        SimilarityService[Similarity Service<br/>Jaro-Winkler · Levenshtein · Jaccard<br/>Weighted or Fellegi-Sunter Scoring]
+        ClusteringService[Clustering Service<br/>WCC — Union-Find · Sparse<br/>AQL Graph · GAE]
         GoldenService[Golden Record Service<br/>most_complete · newest · first]
         EmbeddingService[Embedding Service<br/>Node2Vec · sentence-transformers<br/>Vector Storage & ANN Search]
     end

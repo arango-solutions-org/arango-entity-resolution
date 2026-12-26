@@ -1,5 +1,8 @@
 # Detailed Implementation Plan — Phase 2 (UI Steward Workbench) & Phase 3 (Graph-Native)
 
+> **Historical document** from June 2026, kept for reference and not updated.
+> For the current state, see [the PRD](PRD.md) and [the changelog](../CHANGELOG.md).
+
 **Companion to:** [IMPLEMENTATION_PLAN_2026-06.md](IMPLEMENTATION_PLAN_2026-06.md) · **Baseline:** Phases 0–1 complete and on `main`.
 **Status:** Open questions resolved (2026-06-26 review). **Phase 2.0 in progress.** Phases 2.1+ and Phase 3 remain to be built.
 

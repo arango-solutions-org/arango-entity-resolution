@@ -11,7 +11,7 @@ This document originally outlined the path for adding GAE (Graph Analytics Engin
 
 ### Current Implementation (3.5.0)
 
-**Six Pluggable WCC Backends:**
+**Five WCC backends, plus `auto`:**
 - **`python_dfs`** — bulk edge fetch + iterative DFS
 - **`python_union_find`** — near-linear Union-Find with path compression
 - **`python_sparse`** — scipy sparse matrix WCC (optional dependency)
@@ -72,8 +72,8 @@ clustering:
 
 When `backend='auto'` (default since 3.5.0), `WCCClusteringService._auto_select_backend()`:
 
-1. Checks if GAE is enabled and available — selects `gae_wcc` for large graphs
-2. Falls back to `python_sparse` (if scipy installed and edge count exceeds threshold)
+1. Above the edge threshold (`auto_select_threshold_edges`, default 2,000,000), selects `gae_wcc` if GAE is enabled and available
+2. Above the same threshold, falls back to `python_sparse` if SciPy is installed
 3. Falls back to `python_union_find` as general-purpose default
 
 ---
@@ -112,6 +112,7 @@ entity_resolution:
     gae:
       enabled: true
       deployment_mode: "self_managed"
+      graph_name: "companies_similarity_graph"   # required for self_managed
       engine_size: "e16"
       timeout_seconds: 3600
 ```
@@ -122,7 +123,11 @@ entity_resolution:
 from entity_resolution.services.wcc_clustering_service import WCCClusteringService
 from entity_resolution.config import GAEClusteringConfig
 
-gae_config = GAEClusteringConfig(enabled=True, deployment_mode="self_managed")
+gae_config = GAEClusteringConfig(
+    enabled=True,
+    deployment_mode="self_managed",
+    graph_name="companies_similarity_graph",
+)
 service = WCCClusteringService(
     db=db,
     edge_collection="similarTo",
@@ -139,7 +144,7 @@ stats = service.get_statistics()
 | Scenario | Recommended Backend |
 |----------|-------------------|
 | Most use cases (< 2M edges) | `python_union_find` (auto-selected) |
-| Large dense graphs with scipy | `python_sparse` (auto-selected) |
+| Above 2M edges, no GAE, SciPy installed | `python_sparse` (auto-selected) |
 | Enterprise-scale (> 2M edges, GAE available) | `gae_wcc` (auto-selected) |
 | Server-side processing preference | `aql_graph` (explicit) |
 | Legacy compatibility | `python_dfs` (explicit) |
@@ -148,19 +153,13 @@ stats = service.get_statistics()
 
 ## Key Implementation Files
 
+Source paths are relative to `src/entity_resolution/`.
+
 | File | Purpose |
 |------|---------|
 | `services/clustering_backends/gae_connection.py` | Dual-mode GAE connection abstraction |
 | `services/clustering_backends/gae_wcc.py` | GAE WCC backend implementation |
-| `config/er_config.py` | `GAEClusteringConfig` class |
+| `config/clustering_config.py` | `GAEClusteringConfig` class |
 | `services/wcc_clustering_service.py` | Backend dispatch and auto-selection |
 | `tests/test_gae_clustering.py` | Unit tests |
 | `tests/test_gae_integration.py` | Integration tests (skip-marked) |
-
----
-
-**Document Version:** 2.0 
-**Created:** November 12, 2025 
-**Updated:** March 16, 2026 
-**Status:** Implemented in Release 3.5.0
-

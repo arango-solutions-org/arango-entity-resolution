@@ -1,5 +1,8 @@
 # Entity Resolution Advisor MCP Examples
 
+> **Historical document** from March 2026, kept for reference and not updated.
+> For the current state, see [the API Reference, which lists the tools as they shipped](../api/API_REFERENCE.md).
+
 Companion to: `docs/development/ENTITY_RESOLUTION_ADVISOR_MCP_SPEC.md`
 
 This document provides concrete example calls and responses for each

@@ -1,151 +1,69 @@
 # Documentation Index
 
-Welcome to the ArangoDB Entity Resolution documentation!
+**Current Version:** 3.15.10 ([changelog](../CHANGELOG.md))
 
----
+## Start Here
 
-## Quick Navigation
+- [README](../README.md) - what the library does, installation and a five-minute example
+- [Quick Start](guides/QUICK_START.md) - run a pipeline from the command line
+- [Demo and sample data](development/AVAILABLE_DATASETS.md) - what `arango-er demo` loads, and the datasets the tests and benchmarks use
 
-### Getting Started
-- [Quick Start Guide](guides/QUICK_START.md) - Get up and running in 5 minutes
-- [Main README](../README.md) - Project overview and installation
+## Guides
 
-### Current Project Assessment
-- [Project Health Scorecard](PROJECT_HEALTH_SCORECARD.md) - Engineering, quality, security, release, and operational health
-- [SOTA and Competitive Scorecard](SOTA_COMPETITIVE_SCORECARD.md) - Current position against OSS and commercial ER systems
-- [Public Benchmark Results](BENCHMARKS.md) - Reproducible quality and scalability evidence
+- [Custom Collections](guides/CUSTOM_COLLECTIONS_GUIDE.md) - resolve your own data
+- [Computed Fields](guides/COMPUTED_FIELDS_GUIDE.md) - derive a blocking key with AQL
+- [Platform Setup](guides/PLATFORM_SETUP.md) - generate embeddings on a CPU, Apple Silicon, NVIDIA or ONNX Runtime
+- [Vector Search Setup](../config/vector_search_setup.md) - vector index and vector blocking
+- [Performance](guides/PERFORMANCE_GUIDE.md) - choose strategies and backends
+- [Provider Matrix](guides/PROVIDER_MATRIX.md) - embedding runtimes, LLM providers and clustering backends
+- [ONNX Runtime Provider Compatibility](guides/PROVIDER_COMPATIBILITY_MATRIX.md) - providers, selection and fallback
+- [Advanced Modules](guides/ADVANCED_MODULES_GUIDE.md) - orchestration, addresses, geospatial, GraphRAG, incremental resolution, feedback and ETL
+- [Enrichments](enrichments.md) - type constraints, context, acronyms and relationship provenance
+- [Migrating to v3](guides/MIGRATION_GUIDE_V3.md) - from v1.x, v2.x or your own scripts
+- [MCP Options Migration](development/MCP_OPTIONS_MIGRATION_GUIDE.md) - from top-level MCP arguments to `options`
 
-### API Documentation
-- [API Reference](api/API_REFERENCE.md) - Current CLI, MCP, and Python API surface for v3.5.1
+## Reference
 
-### User Guides
-- [Migration Guide v3.0](guides/MIGRATION_GUIDE_V3.md) - Upgrade from v1.x or v2.x
-- [Custom Collections Guide](guides/CUSTOM_COLLECTIONS_GUIDE.md) - Work with your own data
-- [Advanced Modules Guide](guides/ADVANCED_MODULES_GUIDE.md) - Orchestration, GraphRAG, geospatial, ETL normalizers, and more
-- [Testing Guide](TESTING.md) - Current testing and release-validation guidance
+- [API Reference](api/API_REFERENCE.md) - CLI, MCP and Python
+- [Example configuration](../config/er_config.example.yaml) - a pipeline file to copy and adapt
+- [Examples](../examples/) - runnable scripts
+- [Security](../SECURITY.md) - credentials, Workbench and MCP authentication, reporting a vulnerability
 
-### Architecture & Design
-- [System Design](architecture/DESIGN.md) - How the system works
-- [Centralized ER Service](architecture/CENTRALIZED_ER_SERVICE.md) - Enterprise service with shared knowledge graph
-- [Graph Algorithms](architecture/GRAPH_ALGORITHMS_EXPLANATION.md) - Algorithm explanations
+## Architecture
 
-### Development
-- [Enhancement Plan](archive/completed-work/LIBRARY_ENHANCEMENT_PLAN.md) - Historical formalization plan
-- [Next Release Brief](development/NEXT_RELEASE_IMPLEMENTATION_BRIEF.md) - Implementation brief for releases `3.3.0`–`3.5.0` (all shipped)
-- [GAE Enhancement Path](development/GAE_ENHANCEMENT_PATH.md) - GAE clustering design (implemented in 3.5.0)
-- [Batch vs Bulk Processing](archive/completed-work/BATCH_VS_BULK_PROCESSING.md) - Performance patterns (archived: Foxx era)
-- [Blocking Benchmarks](development/BLOCKING_BENCHMARKS.md) - Supported evaluator workflow
-- [Runtime Health CI Runbook](development/RUNTIME_HEALTH_CI_RUNBOOK.md) - Runtime baseline, compare, and gate workflows
-- [Provider Rollout Runbook](development/PROVIDER_ROLLOUT_RUNBOOK.md) - Rollout, monitoring, and rollback for ONNX Runtime providers
-- [Release Checklist](development/RELEASE_CHECKLIST.md) - Steps for GitHub Release and PyPI publish
-- [Project Evolution](development/PROJECT_EVOLUTION.md) - Historical project evolution notes
-- [Git Hooks](development/GIT_HOOKS.md) - Development workflow
+- [System Design](architecture/DESIGN.md) - the current architecture in brief, then the original design
+- [Diagrams](diagrams/README.md)
+- [Graph Algorithms](architecture/GRAPH_ALGORITHMS_EXPLANATION.md) - why matches become a graph, and how it is clustered
+- [Web UI Design](architecture/ENTITY_RESOLUTION_UI.md)
+- [GAE Clustering](development/GAE_ENHANCEMENT_PATH.md)
+- [Tuple Embedding Serialization](development/TUPLE_EMBEDDING_SERIALIZATION.md)
+- [Centralized ER Service](architecture/CENTRALIZED_ER_SERVICE.md) - a proposal, not built
 
-### Research & Papers
-- [Research Directory](../research/README.md) - Research notes and papers
-- [Bibliography](../research/bibliography.md) - Academic references
+## Status and Evidence
 
-### Visual Documentation
-- [Diagrams](diagrams/README.md) - System architecture diagrams
+- [PRD](PRD.md) - requirements and roadmap
+- [Benchmarks](BENCHMARKS.md) - measured quality and speed, and how to reproduce them
+- [Project Health Scorecard](PROJECT_HEALTH_SCORECARD.md)
+- [SOTA and Competitive Scorecard](SOTA_COMPETITIVE_SCORECARD.md)
+- [Enrichment validation](validation/README.md)
+- [Research notes](../research/README.md) and [bibliography](../research/bibliography.md)
 
----
+## Development
 
-## Document Categories
+- [Contributing](../CONTRIBUTING.md)
+- [Testing](TESTING.md) and the [test database](../config/test-database.md)
+- [Git Hooks](development/GIT_HOOKS.md)
+- [Release Checklist](development/RELEASE_CHECKLIST.md)
+- [Blocking Benchmarks](development/BLOCKING_BENCHMARKS.md)
+- [Runtime Health CI Runbook](development/RUNTIME_HEALTH_CI_RUNBOOK.md)
+- [Provider Rollout Runbook](development/PROVIDER_ROLLOUT_RUNBOOK.md)
 
-### By Audience
+## Historical Documents
 
-**For Users:**
-- Quick Start Guide
-- API Reference
-- README
-- Migration Guide
-- Custom Collections Guide
+Plans, reviews and test reports from earlier versions are kept for reference and not
+updated. They are in [`archive/`](archive/) and [`testing/`](testing/README.md), or, in
+other folders, open with a "Historical document" note. The main ones are:
 
-**For Developers:**
-- System Design
-- Development Documentation
-- Testing Guide
-- Git Hooks
-
-**For Researchers:**
-- Research Papers
-- Algorithm Explanations
-- Bibliography
-
-### By Topic
-
-**Entity Resolution:**
-- API Reference (CLI, MCP, Python APIs)
-- Graph Algorithms
-- Custom Collections Guide
-
-**System Architecture:**
-- System Design
-- Centralized ER Service
-- Foxx Architecture
-- Component diagrams
-
-**Getting Started:**
-- Quick Start Guide
-- README
-- CLI / MCP examples in the README
-
-**Advanced Topics:**
-- Advanced Modules Guide
-- [Provider Compatibility Matrix](guides/PROVIDER_COMPATIBILITY_MATRIX.md)
-- Historical enhancement plan
-- GAE Enhancement Path
-- Batch vs Bulk Processing
-
----
-
-## Additional Resources
-
-### Examples
-- [Enhanced ER Examples](../examples/enhanced_er_examples.py) - Complete working examples
-- API documentation includes inline examples
-
-### Configuration
-- [Config Example](../config.example.json) - Configuration template
-- [Release Checklist](development/RELEASE_CHECKLIST.md) - Release and PyPI publication steps
-
-### Tools
-- [Demo and sample data](development/AVAILABLE_DATASETS.md) - `arango-er demo`, its data, and the datasets the tests and benchmarks use
-
----
-
-## Archive
-
-Historical documentation is preserved in [`archive/`](archive/):
-- **audits/** - Code audits and quality reports
-- **test-reports/** - Test execution reports
-- **session-notes/** - Development session notes
-- **completed-work/** - Completed enhancement docs
-
-> **Note:** Archive documents are kept for historical reference but may not reflect the current state of the project.
-
----
-
-## Version Information
-
-- **Current Version:** 3.15.10
-- **API Version:** v3
-- **Last Updated:** August 6, 2026
-
-For version history, see [CHANGELOG.md](../CHANGELOG.md)
-
----
-
-## Need Help?
-
-1. **Getting Started:** Read the [Quick Start Guide](guides/QUICK_START.md)
-2. **API Questions:** Check the [API Reference](api/API_REFERENCE.md)
-3. **Migration:** See the [Migration Guide](guides/MIGRATION_GUIDE_V3.md)
-4. **Examples:** Review [examples/enhanced_er_examples.py](../examples/enhanced_er_examples.py)
-5. **Issues:** Check existing documentation or open an issue
-
----
-
-**Documentation Structure Version:** 2.0 
-**Last Reorganized:** November 11, 2025
-
+- [Project Evolution](development/PROJECT_EVOLUTION.md)
+- [Release brief for 3.3 to 3.5](development/NEXT_RELEASE_IMPLEMENTATION_BRIEF.md)
+- [June 2026 review](PROJECT_REVIEW_2026-06.md) and its [implementation plan](IMPLEMENTATION_PLAN_2026-06.md)

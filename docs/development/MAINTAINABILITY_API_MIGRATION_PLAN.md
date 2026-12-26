@@ -1,5 +1,8 @@
 # MCP API Maintainability Migration Plan
 
+> **Historical document** from March 2026, kept for reference and not updated.
+> For the current state, see [the MCP Options Migration Guide](MCP_OPTIONS_MIGRATION_GUIDE.md).
+
 Status: proposed  
 Owner: entity-resolution maintainability pass  
 Scope: `src/entity_resolution/mcp/**`, bridge to pipeline/entity tools

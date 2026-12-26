@@ -1,5 +1,8 @@
 # Phase 0 Completion Notes
 
+> **Historical document** from March 2026, kept for reference and not updated.
+> For the current state, see [Platform Setup](../guides/PLATFORM_SETUP.md).
+
 Date: 2026-03-14
 Status: Completed
 Scope: Embedding runtime GPU-readiness foundation (Apple Silicon + Linux)

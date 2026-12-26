@@ -158,11 +158,11 @@ The pre-push hook runs automatically before pushing to the remote repository to 
 
 ### What It Checks
 
-1. **Core Unit Tests** - Configuration and constants modules
-2. **Service Tests** - Blocking, similarity, and clustering services
-3. **Integration Tests** - End-to-end entity resolution pipeline
-4. **Module Imports** - Verifies all critical modules can be imported
-5. **Code Quality** - Python syntax validation
+1. **Full test suite**, against a temporary ArangoDB container started by `scripts/run_tests_with_temp_arango.sh`. Without `docker` and `curl`, it runs the tests that need no database instead
+2. **Module imports** - Verifies the critical modules can be imported
+3. **Code quality** - Compiles three core modules
+
+It does not run the other blocking gates (critical lint, version consistency, secret scan, coverage floor). Run `make verify` for those; CI runs them all.
 
 ### Usage
 
@@ -172,12 +172,10 @@ Once installed, the hook runs automatically:
 git push origin main
 
 # Hook runs automatically:
-# [TEST] Core Unit Tests... [PASS]
-# [TEST] Service Tests... [PASS]
-# [TEST] Integration Tests... [PASS]
-# [TEST] Module Imports... [PASS]
-# [TEST] Code Quality... [PASS]
-# [OK] ALL TESTS PASSED
+# [PASS] Full Test Suite (temp ArangoDB)
+# [PASS] Module Imports
+# [PASS] Code Quality
+# ALL TESTS PASSED
 # [OK] Safe to push to remote repository
 ```
 
@@ -186,9 +184,8 @@ git push origin main
 If tests fail, the push is blocked:
 
 ```
-[FAIL] Cannot push - 2 test section(s) failed:
-- Service Tests
-- Integration Tests
+[FAIL] Cannot push - 1 test section(s) failed:
+- Full Test Suite (temp ArangoDB)
 
 Please fix the failing tests before pushing.
 ```
@@ -209,8 +206,7 @@ This should only be used for critical hotfixes or when the CI/CD pipeline can ca
 
 The pre-push hook is designed to be thorough but reasonable:
 - **Target time**: 2-3 minutes
-- **Test coverage**: Core functionality and integration tests
-- **Optimized output**: Only shows summary and last 20 lines of each test section
+- **Output**: only the last 50 lines of the test run are shown
 
 This is acceptable since pushes happen less frequently than commits.
 
@@ -260,7 +256,7 @@ export PYTHONPATH="${PWD}/src:${PYTHONPATH}"
 
 - [Git Hooks Documentation](https://git-scm.com/docs/githooks)
 - [Pre-commit Framework](https://pre-commit.com/) (alternative approach)
-- Project coding standards: `docs/CLAUDE.md`
+- Project coding standards: [AGENTS.md](../../AGENTS.md)
 
 ---
 

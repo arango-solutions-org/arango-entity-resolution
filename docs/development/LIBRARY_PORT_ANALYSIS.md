@@ -1,6 +1,6 @@
 # Library Port Analysis - Implementation Summary
 
-> Historical implementation summary from the pre-3.2.x formalization work.
+> **Historical document.** Historical implementation summary from the pre-3.2.x formalization work.
 > It is preserved for context, but it is not a current release-status document.
 
 **Date:** January 3, 2025 

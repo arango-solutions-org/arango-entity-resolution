@@ -1,5 +1,8 @@
 # UI Implementation — Multi-Subagent Execution Plan
 
+> **Historical document** from April 2026, kept for reference and not updated.
+> For the current state, see [the UI design document](../architecture/ENTITY_RESOLUTION_UI.md).
+
 **Reference:** [Entity Resolution UI Design](../architecture/ENTITY_RESOLUTION_UI.md)
 
 This plan implements the UI in three waves of parallel subagents with strict file partitioning. Each subagent owns a non-overlapping set of files. No two subagents write to the same file.

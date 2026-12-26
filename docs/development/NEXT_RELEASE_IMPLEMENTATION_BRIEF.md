@@ -1,8 +1,8 @@
 # Next Release Implementation Brief
 
-> Reconstructed from a prior planning discussion and captured here as a durable repo document.
+> **Historical document.** Reconstructed from a prior planning discussion and captured here as a durable repo document.
 > **All three releases described below (3.3.0, 3.4.0, 3.5.0) have been implemented and shipped.**
-> For the current shipped surface, see `README.md`, `docs/PRD.md`, and `VERSION_HISTORY.md`.
+> For the current shipped surface, see `README.md`, `docs/PRD.md`, and `CHANGELOG.md`.
 
 **Date:** 2026-03-08 (original), 2026-03-16 (updated)
 **Status:** All releases shipped

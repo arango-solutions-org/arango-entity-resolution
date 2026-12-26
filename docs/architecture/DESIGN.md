@@ -1,5 +1,37 @@
 # Entity Resolution System Design Document
 
+## Current Architecture
+
+The library is Python. It runs in your process, talks to ArangoDB through
+`python-arango`, and pushes work into the database as AQL, ArangoSearch and
+vector-index queries. Version 3 removed the Foxx microservices that the original
+design below is built around, so there is nothing to deploy to the server.
+
+| Stage | Main classes | Where the work happens |
+|-------|--------------|------------------------|
+| Blocking | `CollectBlockingStrategy`, `BM25BlockingStrategy`, `VectorBlockingStrategy` and others, combined by `MultiStrategyOrchestrator` | Mostly ArangoDB |
+| Similarity | `BatchSimilarityService`, with weighted or Fellegi-Sunter scoring | Python |
+| Verification (optional) | `LLMMatchVerifier` for pairs in an uncertain band | An LLM provider |
+| Edges | `SimilarityEdgeService` | ArangoDB edge collection |
+| Clustering | `WCCClusteringService`, with interchangeable backends | Python, AQL or the Graph Analytics Engine |
+| Golden records | `GoldenRecordPersistenceService` | ArangoDB |
+
+`ConfigurableERPipeline` runs these stages from an `ERPipelineConfig`. The CLI, the
+MCP server and the Workbench are thin layers over the same classes.
+
+- [Diagrams](../diagrams/README.md)
+- [API Reference](../api/API_REFERENCE.md)
+- [PRD](../PRD.md), for requirements and status
+
+---
+
+> **Historical document.** Everything below is the original design, written before
+> any release. It describes Foxx services, a schema, targets and a plan that do not
+> match the current library. It is kept for the reasoning behind the choice of
+> ArangoDB and the research it drew on.
+
+# Original Design
+
 ## Table of Contents
 
 1. [Executive Summary](#executive-summary)

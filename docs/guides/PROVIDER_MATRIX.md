@@ -1,8 +1,8 @@
-# Provider Compatibility Matrix
+# Provider Matrix
 
-**Last Updated:** September 29, 2026
-
-This matrix documents tested compatibility across embedding runtimes, LLM providers, clustering backends, and platform configurations.
+The embedding runtimes, LLM providers and clustering backends you can choose from.
+For ONNX Runtime providers in detail, see
+[ONNX Runtime Provider Compatibility](PROVIDER_COMPATIBILITY_MATRIX.md).
 
 ---
 
@@ -13,8 +13,8 @@ This matrix documents tested compatibility across embedding runtimes, LLM provid
 | PyTorch | CPU | All | Supported | Default fallback, always works |
 | PyTorch | CUDA | Linux + NVIDIA | Supported | Requires `torch` with CUDA build |
 | PyTorch | MPS | macOS Apple Silicon | Supported | macOS 12.3+, PyTorch 2.0+ |
-| ONNX Runtime | CPU | All | Supported | `pip install onnxruntime` |
-| ONNX Runtime | CoreML | macOS | Experimental | Auto-fallback to CPU on failure |
+| ONNX Runtime | CPU | All | Supported | `[onnx]` extra |
+| ONNX Runtime | CoreML | macOS | Experimental | Falls back to CPU if unavailable or slow at warmup |
 | ONNX Runtime | CUDA | Linux + NVIDIA | Experimental | `pip install onnxruntime-gpu` |
 | ONNX Runtime | TensorRT | Linux + NVIDIA | Experimental | `pip install onnxruntime-gpu` |
 
@@ -67,30 +67,28 @@ print(verifier.healthcheck())
 
 | Backend | Type | Dependencies | Best For | Status |
 |---------|------|-------------|----------|--------|
-| `python_dfs` | Local | None | Small graphs (<10K edges) | Supported |
-| `python_union_find` | Local | None | Medium graphs (default) | Supported |
-| `python_sparse` | Local | `scipy` | Large dense graphs | Supported |
-| `aql_graph` | Server-side | ArangoDB 3.11+ | Server-side processing | Supported |
+| `python_dfs` | Local | None | Compatibility with older runs | Supported |
+| `python_union_find` | Local | None | General purpose; what `auto` picks below its threshold | Supported |
+| `python_sparse` | Local | `[sparse]` extra (SciPy) | Large graphs | Supported |
+| `aql_graph` | Server-side | None | Server-side processing | Supported |
 | `gae_wcc` | Enterprise | GAE Engine | Millions of edges | Supported |
 | `auto` | Selector | Varies | Automatic best choice | Supported (default) |
 
 ### Auto-Selection Logic
 
-When `backend: auto` (default since v3.5.0):
-
-1. **GAE WCC** — if `gae.enabled=True`, GAE is reachable, and edge count exceeds threshold
-2. **`python_sparse`** — if scipy is installed and edge count exceeds sparse threshold
-3. **`python_union_find`** — general-purpose default
+See [Auto Backend](PERFORMANCE_GUIDE.md#auto-backend) in the Performance Guide.
 
 ---
 
-## Platform Test Matrix
+## What CI Tests
 
-| Platform | Python | ArangoDB | PyTorch | Embedding | Clustering | LLM |
-|----------|--------|----------|---------|-----------|------------|-----|
-| macOS arm64 | 3.11 | 3.12 | 2.x (MPS) | PyTorch/MPS | All local | Ollama |
-| Linux x86_64 | 3.11–3.12 | 3.12 | 2.x (CUDA) | PyTorch/CUDA | All + GAE | All |
-| Linux x86_64 | 3.11–3.12 | 3.12 | N/A | ONNX/CPU | Local only | OpenRouter |
+| Workflow | Platform | Python | Covers |
+|----------|----------|--------|--------|
+| Python Library | Linux | 3.11, 3.12, 3.13 | Unit tests, without a database |
+| Runtime platform matrix, when that code changes | Linux and Windows, CPU | 3.11 | Runtime health and quality commands |
+| Runtime platform matrix, started by hand | Apple Silicon, Linux + NVIDIA (self-hosted) | 3.11 | The same commands |
+
+Database-backed tests run against ArangoDB 3.12: see [Testing](../TESTING.md).
 
 ---
 
@@ -105,5 +103,7 @@ pip install arango-entity-resolution[onnx]    # + onnxruntime
 pip install arango-entity-resolution[sparse]  # + scipy (sparse clustering)
 pip install arango-entity-resolution[llm]     # + litellm
 pip install arango-entity-resolution[mcp]     # + MCP server
+pip install arango-entity-resolution[ui]      # + steward Workbench (FastAPI)
+pip install arango-entity-resolution[onnx-export]  # + ONNX model export
 pip install arango-entity-resolution[ml,llm]  # combine extras
 ```

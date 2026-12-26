@@ -1,5 +1,8 @@
 # Diagram Generation Guide
 
+> **Historical document** from early 2026, kept for reference and not updated.
+> For the current state, see [the Diagrams page](../diagrams/README.md).
+
 This guide shows how to convert the Mermaid diagram files into graphic illustrations for the README and presentations.
 
 ## Quick Start: Online Method (Recommended)

@@ -1,89 +1,96 @@
-# Entity Resolution Pipeline Configuration Example
-# 
-# This is an example configuration file for running entity resolution pipelines.
-# Copy this file and customize for your use case.
+# Entity resolution pipeline configuration: an example to copy and adapt.
+#
+#   arango-er run --config config/er_config.example.yaml
+#   arango-er status --collection companies
+#   arango-er clusters --collection companies
+#
+# It resolves a `companies` collection whose records have name, address, phone,
+# email, city and state. Commented settings show the optional sections. A key
+# that nothing reads raises a warning naming the closest known key.
 
 entity_resolution:
-  # General Configuration
-  entity_type: "address"  # "person", "company", "product", "address", etc.
-  collection_name: "addresses"
-  edge_collection: "address_sameAs"
-  cluster_collection: "address_clusters"
-  
-  # Blocking Configuration
-  blocking:
-    strategy: "arangosearch"  # "exact", "arangosearch", "bm25"
-    max_block_size: 100  # Maximum addresses per block (prevents edge explosion)
-    min_block_size: 2    # Minimum addresses per block
-    
-    # Field-specific blocking configuration
-    fields:
-      - name: "street"
-        source_field: "ADDRESS_LINE_1"
-        analyzer: "address_normalizer"
-        weight: 0.5
-        
-      - name: "city"
-        source_field: "PRIMARY_TOWN"
-        analyzer: "text_normalizer"
-        weight: 0.3
-        
-      - name: "state"
-        source_field: "TERRITORY_CODE"
-        analyzer: "identity"
-        weight: 0.1
-        required: true
-        
-      - name: "postal_code"
-        source_field: "POSTAL_CODE"
-        analyzer: "identity"
-        weight: 0.1
-        extraction: "zip5"  # Extract first 5 digits
-  
-  # Similarity Configuration
-  similarity:
-    algorithm: "jaro_winkler"  # "jaro_winkler", "levenshtein", "jaccard"
-    threshold: 0.75  # Minimum similarity score (0.0-1.0)
-    batch_size: 5000  # Batch size for similarity computation
-    
-    # Field weights for similarity computation
-    field_weights:
-      street: 0.5
-      city: 0.3
-      state: 0.1
-      postal_code: 0.1
-  
-  # Clustering Configuration
-  clustering:
-    algorithm: "wcc"  # "wcc" (Weakly Connected Components)
-    min_cluster_size: 2  # Minimum entities per cluster
-    store_results: true  # Whether to store cluster results in database
-    backend: "auto"  # "python_dfs", "python_union_find", "python_sparse", "aql_graph", "gae_wcc", or "auto"
+  entity_type: company
+  collection_name: companies
+  # `arango-er status`, `clusters` and the MCP tools look for these two names.
+  # Left unset, they default to similarTo and entity_clusters.
+  edge_collection: companies_similarity_edges
+  cluster_collection: companies_clusters
 
-    # Optional: Graph Analytics Engine (enterprise) configuration
-    # gae:
-    #   enabled: false
-    #   deployment_mode: "self_managed"  # or "auto"
-    #   graph_name: "my_er_graph"       # required for self_managed
-    #   engine_size: "e16"
+  # Resolve one slice of a shared collection (every edge and cluster carries it).
+  # scope: {region: emea}
+
+  # --- Blocking: which pairs are worth comparing -----------------------------
+  blocking:
+    # exact, bm25, vector, lsh or graph_embedding ("arangosearch" is a
+    # deprecated alias of bm25)
+    strategy: exact
+    fields:                # a pair must agree on all of these
+      - field: state
+      - field: city
+    max_block_size: 100    # larger blocks are skipped
+    min_block_size: 2
+
+    # Restrict both records of every pair. Operators: not_null, equals,
+    # not_equal, in, min_length, max_length, contains, regex.
+    # filters:
+    #   status: {equals: active}
+
+    # bm25 searches one field through an existing ArangoSearch view named
+    # <collection_name>_search:
+    # strategy: bm25
+    # search_field: name
+    # blocking_field: state      # optional: candidates must agree on it
+
+    # Several strategies in one run:
+    # merge_mode: union          # or intersection
+    # strategies:
+    #   - {strategy: exact, fields: [{field: phone}]}
+    #   - {strategy: bm25, search_field: name}
+
+  # --- Similarity: how alike a pair is ---------------------------------------
+  similarity:
+    algorithm: jaro_winkler      # jaro_winkler, levenshtein or jaccard
+    threshold: 0.80              # tune this on your data
+    batch_size: 5000
+    field_weights:
+      name: 0.40
+      address: 0.30
+      phone: 0.20
+      email: 0.10
+    transformers:
+      name: [company_suffix]
+      phone: [digits_only]
+    # field_algorithms: {address: jaccard}   # override algorithm per field
+    # auto_threshold: true                   # infer the threshold from the scores
+    # scoring_method: fellegi_sunter         # run `arango-er estimate` first
+
+  # --- Clustering: pairs into entities ---------------------------------------
+  clustering:
+    # auto, python_union_find, python_dfs, python_sparse, aql_graph or gae_wcc
+    backend: auto
+    min_cluster_size: 2
+    store_results: true
+    # gae:                                   # Graph Analytics Engine (enterprise)
+    #   enabled: true
+    #   deployment_mode: self_managed        # or auto: temporary graph per run
+    #   graph_name: companies_similarity_graph   # required for self_managed
+    #   engine_size: e16
     #   auto_cleanup: true
     #   timeout_seconds: 3600
-  
-  # Performance Configuration (optional)
-  performance:
-    aql_batch_size: 1000
-    edge_batch_size: 5000
-    parallel_workers: 4
-    memory_limit_mb: 1024
-  
-  # Quality Configuration (optional)
-  quality:
-    require_same_state: true
-    require_same_country: false
-    min_confidence: 0.75
-  
-  # Logging Configuration (optional)
-  logging:
-    level: "INFO"
-    log_progress_every: 1000
 
+  # --- Optional sections -----------------------------------------------------
+  # edges:
+  #   metadata: {run_id: r42}
+  #   include_field_scores: true
+
+  # embedding:                   # needs the [ml] extra. Checks the runtime; does
+  #                              # not write embeddings (see docs/guides/PLATFORM_SETUP.md)
+  #   model_name: all-MiniLM-L6-v2
+  #   device: auto               # CUDA, then MPS, then CPU
+
+  # active_learning:             # LLM check of uncertain pairs; needs [llm]
+  #   enabled: true
+  #   llm: {provider: ollama, model: "llama3.1:8b"}
+  #   mask_fields: [email]
+  #   low_threshold: 0.55        # derive your own band: see README
+  #   high_threshold: 0.80

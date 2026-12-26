@@ -1,6 +1,6 @@
 # Testing Guide - Improved Test Coverage
 
-> Historical testing-improvement plan.
+> **Historical document.** Historical testing-improvement plan.
 > For the current testing workflow and release validation guidance, use `docs/TESTING.md`.
 
 ## Overview

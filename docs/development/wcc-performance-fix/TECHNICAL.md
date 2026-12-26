@@ -1,5 +1,8 @@
 # WCC Performance Fix - Implementation Report
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the Performance Guide](../../guides/PERFORMANCE_GUIDE.md).
+
 **Date:** December 2, 2025 
 **Issue:** Critical N+1 query performance problem 
 **Status:** **FIXED AND TESTED** 

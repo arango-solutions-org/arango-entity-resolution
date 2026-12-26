@@ -1,5 +1,8 @@
 # Docker Testing Setup
 
+> **Historical document** from November 2025, kept for reference and not updated.
+> For the current state, see [the Testing Guide](TESTING.md).
+
 **Last Updated**: November 17, 2025 
 **Version**: 3.0.0
 

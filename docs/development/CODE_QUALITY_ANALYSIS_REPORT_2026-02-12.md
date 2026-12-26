@@ -1,5 +1,8 @@
 ## Code Quality Analysis Report (2026-02-12)
 
+> **Historical document** from February 2026, kept for reference and not updated.
+> For the current state, see [the Project Health Scorecard](../PROJECT_HEALTH_SCORECARD.md).
+
 Scope: repository-wide review focused on **duplication**, **hard-wiring**, **security risks**, and **maintainability**.  
 Method: targeted static review + pattern scans (AQL construction, env handling, subprocess usage, repeated helper logic).
 

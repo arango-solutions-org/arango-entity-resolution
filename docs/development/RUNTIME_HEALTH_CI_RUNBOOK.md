@@ -239,6 +239,7 @@ Use these as starting points for `entity_resolution.embedding` when `runtime: on
 ```yaml
 embedding:
   runtime: onnxruntime
+  onnx_model_path: ./models/all-MiniLM-L6-v2/model.onnx   # required
   provider: coreml
   startup_mode: permissive
   coreml_use_basic_optimizations: true
@@ -257,6 +258,7 @@ Why:
 ```yaml
 embedding:
   runtime: onnxruntime
+  onnx_model_path: ./models/all-MiniLM-L6-v2/model.onnx   # required
   provider: coreml
   startup_mode: strict
   coreml_use_basic_optimizations: true

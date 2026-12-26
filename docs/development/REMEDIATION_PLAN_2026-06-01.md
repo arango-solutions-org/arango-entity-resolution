@@ -1,5 +1,8 @@
 # Remediation Plan - Comprehensive Review Follow-up
 
+> **Historical document** from June 2026, kept for reference and not updated.
+> For the current state, see [the Project Health Scorecard](../PROJECT_HEALTH_SCORECARD.md).
+
 Date: June 1, 2026
 Source review: COMPREHENSIVE_PROJECT_REVIEW_2026-06-01.md
 Baseline version: 3.5.1

@@ -1,5 +1,8 @@
 # Implementation Plan — Path to Best-in-Class ER on ArangoDB
 
+> **Historical document** from June 2026, kept for reference and not updated.
+> For the current state, see [the PRD](PRD.md) and [the changelog](../CHANGELOG.md).
+
 **Companion to:** [PROJECT_REVIEW_2026-06.md](PROJECT_REVIEW_2026-06.md)
 **Baseline:** v3.5.1 · June 2026
 

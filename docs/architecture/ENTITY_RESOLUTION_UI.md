@@ -1,8 +1,13 @@
 # Entity Resolution UI — Design Document
 
-**Status**: Implemented (Phase 1–3)  
+**Status**: Implemented (Phases 1–3)  
 **Created**: April 13, 2026  
 **Authors**: Architecture Team
+
+> This is the design as proposed, kept for its reasoning. Counts, thresholds and
+> wireframes describe the proposal. For what ships today, see
+> [Web UI](../../README.md#web-ui-optional) in the README and `arango-er ui --help`;
+> the commands, packaging and security sections below are kept current.
 
 ---
 
@@ -65,7 +70,7 @@ The centralized ER service roadmap (v4.x) will eventually require an admin UI fo
 
 | Layer | Technology | Rationale |
 |-------|-----------|-----------|
-| **Backend** | FastAPI | Already referenced in DESIGN.md as the orchestration HTTP layer. Async, OpenAPI docs, Pydantic models — natural fit for a Python library. |
+| **Backend** | FastAPI | Async, OpenAPI docs, Pydantic models — natural fit for a Python library. |
 | **Frontend** | React 19 + TypeScript | Component-based, large ecosystem, easy to find contributors. TypeScript catches contract drift between frontend and backend early. |
 | **UI Components** | Tailwind CSS v4 (utility-first) | No component-library dependency; a small set of hand-rolled shared primitives (`Badge`, `StatCard`, `EmptyState`, etc.). `clsx` + `tailwind-merge` for class composition. |
 | **State Management** | TanStack Query (React Query) | Server-state caching, background refetch, and request deduplication. Eliminates manual loading/error/cache logic. (Optimistic updates are a planned enhancement, not yet implemented.) |
@@ -124,7 +129,10 @@ ui/                          # Frontend source (not shipped in sdist)
 
 ```bash
 # Launch the UI (production mode — serves bundled assets)
-arango-er ui --port 8787 --host 0.0.0.0
+arango-er ui
+
+# Listen on every interface. --host and --port are ArangoDB's.
+ER_UI_AUTH_TOKEN=<token> arango-er ui --serve-host 0.0.0.0 --serve-port 8787
 
 # Launch with auto-open browser
 arango-er ui --open
@@ -727,8 +735,9 @@ All four are small, backward-compatible additions.
 [project.optional-dependencies]
 ui = [
     "fastapi>=0.115",
-    "uvicorn[standard]>=0.30",
-    "websockets>=12.0",
+    "pydantic>=2.0",
+    "uvicorn[standard]>=0.34",
+    "websockets>=14.0",
 ]
 ```
 
@@ -758,14 +767,18 @@ python scripts/check_dist_contents.py dist   # fails if the frontend is missing
 FROM python:3.12-slim
 RUN pip install "arango-entity-resolution[ui,mcp,llm,ml]"
 EXPOSE 8787
-CMD ["arango-er", "ui", "--host", "0.0.0.0"]
+CMD ["arango-er", "ui", "--serve-host", "0.0.0.0"]
 ```
+
+Pass the token and the connection when you start it, for example
+`docker run -e ER_UI_AUTH_TOKEN -e ARANGO_HOST -e ARANGO_PASSWORD ...`: the server
+refuses to listen beyond loopback without a token.
 
 ---
 
 ## Security Considerations
 
-- **No default authentication** — the UI is intended for local or internal network use, matching the current CLI/MCP model. Authentication is opt-in via a pluggable auth backend.
+- **Authentication** — the server binds to `127.0.0.1` and needs no token there. Any other host needs a shared token (`--auth-token` or `ER_UI_AUTH_TOKEN`), unless `--insecure` is given. `ER_UI_REVIEWERS` gives each reviewer a token of their own. See [SECURITY.md](../../SECURITY.md#web-ui-and-mcp-sse-authentication).
 - **AQL injection prevention** — all database queries use bind variables (consistent with existing library practice).
 - **CORS** — restrictive by default (same-origin only); configurable for remote deployments.
 - **No PII logging** — record content is never logged by the backend; only aggregate stats appear in server logs.
@@ -831,12 +844,9 @@ The UI is successful when:
 
 ## Related Documents
 
-- [System Design](DESIGN.md) — current architecture
+- [System Design](DESIGN.md) — architecture overview
 - [PRD](../PRD.md) — product requirements and roadmap
 - [Centralized ER Service](CENTRALIZED_ER_SERVICE.md) — v4.x service design
 - [API Reference](../api/API_REFERENCE.md) — CLI, MCP, and Python API
 - [Advanced Modules Guide](../guides/ADVANCED_MODULES_GUIDE.md) — LLM verifier, feedback, active learning
 
----
-
-**Last Updated:** April 13, 2026

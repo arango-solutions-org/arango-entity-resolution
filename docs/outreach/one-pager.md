@@ -59,7 +59,7 @@ fraud-analytics project deduplicating people.
 Without labeled training data, pairwise F1 is 0.937 on DBLP-ACM citations and 0.541 on Abt-Buy
 product listings, where learned matchers do better. The best threshold ranges
 from 0.34 to 0.77 across four public datasets, so tune it on your data.
-Blocking 66,879 records takes about 17 minutes on a laptop; 100M-record scale is
+Blocking 66,879 records takes about 19 minutes on a laptop; 100M-record scale is
 not yet shown.
 
 ## Try it
