@@ -32,6 +32,20 @@ Writing edges is 2.6 to 3 times as fast.
 - When a batch of address edges failed, its edges were sent again with every later
   edge, in a request that grew each time. A failed batch is now logged once.
 
+### Security
+
+- **A crafted `Host` header no longer skips the Workbench's token check.** It did
+  with Starlette 1.0.0 and earlier; the `ui` extra now needs 1.0.1 or later.
+- **A Workbench without a token refuses other websites.** On loopback it answers
+  only to `localhost`, `127.0.0.1` and `::1`, and rejects writes sent by a page on
+  another site. If you reach it through a proxy under another name, put that name
+  in `ER_UI_ALLOWED_HOSTS`.
+- **A pipeline run started from the Workbench can no longer choose where records
+  and API keys are sent.** Its config could name any environment variable, the
+  database password included, and any address. Allow an address or a key variable
+  that is not the provider's own with `ER_UI_LLM_BASE_URLS` and
+  `ER_UI_LLM_API_KEY_ENVS`. `arango-er run` is unchanged.
+
 ## [3.15.12] - 2026-12-28
 
 Works with `column-fingerprints` 0.8.
