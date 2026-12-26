@@ -34,7 +34,9 @@ _LIBRARY = tuple(int(part) for part in column_fingerprints.__version__.split("."
 
 def test_every_library_type_has_a_profile_type():
     library = {spec.spec_id for spec in column_fingerprints.UNIVERSAL_SPECS}
-    assert set(FINGERPRINT_TYPES) == library
+    assert library <= set(FINGERPRINT_TYPES)
+    if _LIBRARY >= (0, 5):  # Earlier versions lack the last few types.
+        assert set(FINGERPRINT_TYPES) == library
 
 
 def test_every_mapped_type_has_a_comparator_weight_and_valid_transformers():
@@ -92,6 +94,26 @@ def test_recognised_standard_types_keep_their_existing_profile_type():
     assert classify_values(emails, field_name="email")["type"] == "email"
     dates = ["2024-01-01", "2023-12-31", "2020-06-15"] * 5
     assert classify_values(dates, field_name="created")["type"] == "date"
+
+
+@pytest.mark.skipif(_LIBRARY < (0, 5), reason="needs column-fingerprints 0.5")
+@pytest.mark.parametrize(
+    ("field", "values", "spec_id", "ftype"),
+    [
+        ("hired", ["12/31/2020", "1/15/2021", "2/20/2021"], "mdy_date", "date"),
+        # The phone pattern accepts any run of 7+ digits with dots or hyphens.
+        ("hired", ["31.12.2020", "15.10.2020", "20.11.2021"], "dmy_date", "date"),
+        ("hired", ["31-12-2020", "15-10-2020", "20-11-2021"], "dmy_date", "date"),
+        ("start_time", ["09:41", "10:15", "18:20"], "iso_time", "date"),
+        ("year", ["1999", "2001", "1987"], "year", "numeric"),
+        ("lat", ["37.65", "38.123", "12.5"], "latitude", "numeric"),
+        ("lng", ["-122.1", "-121.23", "101.5"], "longitude", "numeric"),
+    ],
+)
+def test_dates_times_years_and_positions(field, values, spec_id, ftype):
+    result = classify_values(values * 5, field_name=field)
+    assert result["fingerprint"]["id"] == spec_id
+    assert result["type"] == ftype
 
 
 def test_profile_reports_the_fingerprint_per_field():

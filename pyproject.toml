@@ -44,7 +44,7 @@ dependencies = [
     # (IBAN, payment card, NPI, ISO country codes, ZIP...) with check digits
     # where the standard has them. Banded to a minor: a new rule changes
     # what the profiler types a field as, and every type must be mapped.
-    "column-fingerprints>=0.1.0,<0.5.0",
+    "column-fingerprints>=0.1.0,<0.6.0",
 ]
 
 [project.optional-dependencies]
