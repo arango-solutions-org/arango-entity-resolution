@@ -520,3 +520,29 @@ class TestLSHRecall:
         # More hyperplanes should generally produce fewer pairs (higher precision)
         # This is probabilistic, so we just verify it's working
         assert all(r['num_pairs'] >= 0 for r in results), "All pair counts should be >= 0"
+
+
+@pytest.mark.parametrize("keys", [
+    ["c", "a", "b", "e", "d"],
+    [str(k) for k in range(40, 0, -1)],
+], ids=["shuffled", "descending"])
+def test_a_bucket_yields_every_pair_whatever_order_its_keys_arrive_in(keys):
+    """Identical vectors share every bucket, so every pair must be proposed.
+
+    Ordering a pair by swapping the loop's own variables corrupted the rest of
+    the bucket: 50 identical records gave 150 pairs instead of 1,225.
+    """
+    docs = [{"_key": k, "embedding": [1.0, 0.5, 0.2]} for k in keys]
+    strategy = LSHBlockingStrategy(MockDB(docs), collection="docs", embedding_field="embedding")
+    pairs = {(p["doc1_key"], p["doc2_key"]) for p in strategy.generate_candidates()}
+    assert pairs == {(a, b) for a in keys for b in keys if a < b}
+
+
+def test_the_blocking_field_is_compared_between_the_two_records_of_each_pair():
+    """The same corruption also paired records from different blocks."""
+    docs = [{"_key": k, "embedding": [1.0, 0.5, 0.2], "blocking_value": v}
+            for k, v in (("d", "x"), ("a", "y"), ("c", "x"), ("b", "y"), ("e", "x"))]
+    strategy = LSHBlockingStrategy(
+        MockDB(docs), collection="docs", embedding_field="embedding", blocking_field="block")
+    pairs = {(p["doc1_key"], p["doc2_key"]) for p in strategy.generate_candidates()}
+    assert pairs == {("c", "d"), ("c", "e"), ("d", "e"), ("a", "b")}
