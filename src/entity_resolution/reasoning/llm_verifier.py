@@ -29,7 +29,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
-import litellm
+from ._litellm import litellm
 
 if TYPE_CHECKING:
     from ..config.er_config import LLMProviderConfig

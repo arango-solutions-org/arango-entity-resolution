@@ -20,6 +20,7 @@ from .services.cluster_export_service import ClusterExportService
 from .services.embedding_service import EmbeddingService
 from .utils.config import DatabaseConfig
 from .utils.constants import get_version_string
+from .utils.connection_env import with_port
 from .utils.database import get_connection_args, get_database
 
 @click.group()
@@ -68,6 +69,7 @@ def _resolve_connection_args(
         args["host"] = host
     if port is not None:
         args["port"] = port
+        args["host"] = with_port(args["host"], port)
     if username is not None:
         args["username"] = username
     if password is not None:
@@ -91,9 +93,7 @@ def _get_db_from_options(
 
     args = _resolve_connection_args(database, host, port, username, password)
     if host is None and port is None and username is None and password is None:
-        # Probe the URL DatabaseManager connects to, which is built from the
-        # config's host and port, not from get_arango_hosts.
-        check_reachable(f"http://{args['host']}:{args['port']}")
+        check_reachable(get_arango_hosts(args["host"], args["port"]))
         return get_database(args["database"])
 
     hosts = get_arango_hosts(args["host"], args["port"])

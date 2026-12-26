@@ -49,8 +49,7 @@ class DatabaseManager:
         if self._client is None:
             with self._lock:
                 if self._client is None:
-                    hosts = f"http://{self.config.db.host}:{self.config.db.port}"
-                    self._client = ArangoClient(hosts=hosts)
+                    self._client = ArangoClient(hosts=self.config.db.url)
         return self._client
     
     def get_database(self, database_name: Optional[str] = None):
@@ -136,7 +135,7 @@ class DatabaseManager:
             "port": self.config.db.port,
             "database": self.config.db.database,
             "username": self.config.db.username,
-            "url": f"http://{self.config.db.host}:{self.config.db.port}"
+            "url": self.config.db.url
         }
     
     def close_connections(self):
@@ -165,10 +164,14 @@ def test_database_connection(database_name: Optional[str] = None) -> bool:
 
 
 def get_connection_args() -> Dict[str, Any]:
-    """Get connection arguments from configuration"""
+    """Get connection arguments from configuration.
+
+    ``host`` is the whole URL when the connection uses https, so that code
+    given only a host and port cannot fall back to http.
+    """
     config = get_config()
     return {
-        'host': config.db.host,
+        'host': config.db.url if config.db.tls else config.db.host,
         'port': config.db.port,
         'username': config.db.username,
         'password': config.db.password,
