@@ -206,7 +206,8 @@ Use `stdio` for Claude Desktop and local IDE integrations. Use SSE only for clie
 |----------|---------|-------|
 | `ARANGO_HOST` | `localhost` | |
 | `ARANGO_PORT` | `8529` | |
-| `ARANGO_ENDPOINT` | unset | Full URL. `arango-er` uses it only where `ARANGO_HOST` or `ARANGO_PORT` is unset; the MCP server prefers it to both |
+| `ARANGO_ENDPOINT` | unset | Full URL, `https://` included. `arango-er` uses it only where `ARANGO_HOST` or `ARANGO_PORT` is unset; the MCP server prefers it to both. An explicit `--host` wins over all three |
+| `ARANGO_TLS` | unset | `true` connects to `ARANGO_HOST`, or a `--host` without a scheme, over `https` |
 | `ARANGO_USERNAME` | `root` | |
 | `ARANGO_PASSWORD` | none | `ARANGO_ROOT_PASSWORD` is also accepted; there is no built-in password |
 | `ARANGO_DATABASE` | `entity_resolution` for `arango-er`, `_system` for the MCP server | Set it rather than rely on the default |

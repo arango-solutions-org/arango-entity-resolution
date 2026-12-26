@@ -8,8 +8,8 @@ import os
 import warnings
 from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
 
+from .connection_env import connection_from_env, first_env, server_url
 from .constants import DEFAULT_HOST, DEFAULT_PORT, DEFAULT_USERNAME
 
 
@@ -31,7 +31,7 @@ class DatabaseConfig:
     # - ARANGO_HOST, ARANGO_PORT, ARANGO_USERNAME, ARANGO_PASSWORD, ARANGO_DATABASE
     #
     # Backwards-compatible aliases supported:
-    # - ARANGO_ENDPOINT (parsed into host/port)
+    # - ARANGO_ENDPOINT, ARANGO_HOSTS (parsed into host/port/tls)
     # - ARANGO_DB_HOST, ARANGO_DB_PORT
     # - ARANGO_USER (username)
     # - ARANGO_ROOT_PASSWORD (password)
@@ -39,17 +39,14 @@ class DatabaseConfig:
     #
     # NOTE: We keep ARANGO_ROOT_PASSWORD/ARANGO_PASSWORD behavior for compatibility.
 
-    @staticmethod
-    def _parse_endpoint(endpoint: str) -> tuple[Optional[str], Optional[int]]:
-        endpoint = (endpoint or "").strip()
-        if not endpoint:
-            return None, None
-        # Accept "host:port" or "http(s)://host:port"
-        if "://" not in endpoint:
-            endpoint = f"http://{endpoint}"
-        parsed = urlparse(endpoint)
-        return parsed.hostname, parsed.port
-    
+    #: Connect with https. Read from an ``https://`` ``ARANGO_ENDPOINT`` or ``ARANGO_TLS``.
+    tls: bool = False
+
+    @property
+    def url(self) -> str:
+        """The server URL, with the scheme the configuration asked for."""
+        return server_url(self.host, self.port, self.tls)
+
     @classmethod
     def from_env(cls) -> 'DatabaseConfig':
         """
@@ -61,41 +58,13 @@ class DatabaseConfig:
         Raises:
             ValueError: If password is not provided and not in test mode
         """
-        # Resolve aliases (prefer canonical vars when present)
-        endpoint = os.getenv("ARANGO_ENDPOINT")
-        endpoint_host, endpoint_port = cls._parse_endpoint(endpoint) if endpoint else (None, None)
+        server = connection_from_env()
+        database = first_env("ARANGO_DATABASE", "TEST_DB_NAME") or cls.database
 
-        host = (
-            os.getenv("ARANGO_HOST")
-            or os.getenv("ARANGO_DB_HOST")
-            or endpoint_host
-            or cls.host
-        )
-        port_raw = (
-            os.getenv("ARANGO_PORT")
-            or os.getenv("ARANGO_DB_PORT")
-            or (str(endpoint_port) if endpoint_port is not None else None)
-            or str(cls.port)
-        )
-        username = (
-            os.getenv("ARANGO_USERNAME")
-            or os.getenv("ARANGO_USER")
-            or os.getenv("ARANGO_ROOT_USERNAME")
-            or cls.username
-        )
-        database = (
-            os.getenv("ARANGO_DATABASE")
-            or os.getenv("TEST_DB_NAME")
-            or cls.database
-        )
-
-        # Password (multiple sources for compatibility)
-        password = os.getenv("ARANGO_PASSWORD") or os.getenv("ARANGO_ROOT_PASSWORD")
-        
         # Do NOT hardcode any passwords in source code (pre-commit enforces this).
         # For local docker development, set USE_DEFAULT_PASSWORD=true AND provide the
         # password via environment (e.g., source env.example or export ARANGO_ROOT_PASSWORD).
-        if not password:
+        if not server["password"]:
             raise ValueError(
                 "Database password is required. Set one of:\n"
                 "  - ARANGO_ROOT_PASSWORD environment variable\n"
@@ -113,13 +82,7 @@ class DatabaseConfig:
                 stacklevel=2,
             )
             
-        return cls(
-            host=host,
-            port=int(port_raw),
-            username=username,
-            password=password,
-            database=database,
-        )
+        return cls(database=database, **server)
 
 
 @dataclass
@@ -241,14 +204,14 @@ class Config:
     
     def get_foxx_service_url(self, endpoint: str = "") -> str:
         """Get URL for Foxx service endpoint"""
-        base_url = f"http://{self.db.host}:{self.db.port}/_db/{self.db.database}{self.er.foxx_mount_path}"
+        base_url = f"{self.db.url}/_db/{self.db.database}{self.er.foxx_mount_path}"
         if endpoint:
             return f"{base_url}/{endpoint.lstrip('/')}"
         return base_url
     
     def get_database_url(self) -> str:
         """Get database connection URL"""
-        return f"http://{self.db.host}:{self.db.port}"
+        return self.db.url
     
     def get_auth_tuple(self) -> tuple:
         """Get authentication tuple for HTTP requests"""

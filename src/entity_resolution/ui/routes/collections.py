@@ -115,6 +115,9 @@ def _conn_from_db(db, request: Request | None = None) -> Dict[str, Any]:
             except ValueError:
                 pass
 
+    if url.startswith("https://"):
+        host = url.split("/_db/")[0]  # the whole URL, so the scheme is kept
+
     username = getattr(db, "_username", "root") or "root"
     password = getattr(db, "_password", "") or ""
     database = db.name

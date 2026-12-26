@@ -54,7 +54,7 @@ class DocumentEntityExtractor:
 
     @staticmethod
     def _build_verifier(llm_config):
-        import litellm  # noqa: F401
+        from ._litellm import litellm  # noqa: F401
         from ..reasoning.llm_verifier import LLMMatchVerifier
 
         if llm_config is not None:
@@ -75,7 +75,7 @@ class DocumentEntityExtractor:
             Each dict has ``name``, ``type``, ``attributes``, and
             ``extraction_metadata`` keys.
         """
-        import litellm
+        from ._litellm import litellm
 
         prompt = EXTRACTION_PROMPT.format(
             text=text,
