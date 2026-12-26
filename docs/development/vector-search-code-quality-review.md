@@ -1,5 +1,8 @@
 # Code Quality Review - Vector Search Implementation
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [Vector Search Setup](../../config/vector_search_setup.md).
+
 **Date**: 2025-12-09 
 **Reviewer**: AI Agent 
 **Scope**: Phase 2 Vector Search Implementation

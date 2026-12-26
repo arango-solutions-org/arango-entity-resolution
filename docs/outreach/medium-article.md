@@ -305,7 +305,7 @@ it declines rather than guess. With a few hundred labeled
 pairs, supervised threshold selection found the best threshold on every dataset
 tested.
 
-Scale is the biggest gap. Blocking 66,879 records takes about 17 minutes on a
+Scale is the biggest gap. Blocking 66,879 records takes about 19 minutes on a
 laptop, compared with 7 seconds for 4,910. Splink on Spark and Senzing report
 results at 100 million records and more, and AER has not shown anything close.
 Incremental updates do not yet undo a merge when an updated record stops

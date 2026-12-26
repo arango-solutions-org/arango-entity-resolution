@@ -1,5 +1,8 @@
 # Phase 2 Implementation Status
 
+> **Historical document** from February 2026, kept for reference and not updated.
+> For the current state, see [the PRD](docs/PRD.md) and [the changelog](CHANGELOG.md).
+
 **Date**: February 1, 2026  
 **Branch**: `feature/phase2-hybrid-blocking`  
 **Status**: ✅ **ALL CHANGES APPLIED - NO CONFLICTS**

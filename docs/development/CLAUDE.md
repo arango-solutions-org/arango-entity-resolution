@@ -1,5 +1,8 @@
 # Claude AI Integration Documentation
 
+> **Historical document** from November 2025, kept for reference and not updated.
+> For the current state, see [AGENTS.md](../../AGENTS.md).
+
 ## Overview
 
 This document outlines how Claude AI is integrated into the ArangoDB Entity Resolution with Record Blocking project to assist with development, research, and optimization tasks.

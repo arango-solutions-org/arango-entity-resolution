@@ -24,7 +24,7 @@ pip install "arango-entity-resolution[mcp]"       # MCP server for AI agents
 pip install "arango-entity-resolution[llm]"       # LLM match verification
 pip install "arango-entity-resolution[ml]"        # Vector embeddings (sentence-transformers)
 pip install "arango-entity-resolution[ui]"        # Steward Workbench web UI
-pip install "arango-entity-resolution[onnx]"      # ONNX Runtime for faster CPU embeddings
+pip install "arango-entity-resolution[onnx]"      # ONNX Runtime embedding backend
 pip install "arango-entity-resolution[sparse]"    # scipy clustering backend for very large graphs
 pip install "arango-entity-resolution[mcp,llm,ml,ui,onnx,sparse]"  # Everything
 ```
@@ -251,18 +251,18 @@ clustering:
   backend: auto
   gae:
     enabled: true
-    deployment_mode: self_managed   # or "amp" for ArangoGraph Managed Platform
+    deployment_mode: self_managed   # or auto: create and delete a temporary graph
     graph_name: companies_similarity_graph
     engine_size: e16
     auto_cleanup: true
     timeout_seconds: 3600
 ```
 
-Supports both self-managed deployments (JWT auth) and ArangoGraph Managed Platform (oasisctl bearer token).
+Supports both self-managed deployments (JWT auth) and ArangoGraph Managed Platform (oasisctl bearer token). The platform is chosen by the environment, not the config file: set `GAE_DEPLOYMENT_MODE=amp` for ArangoGraph; the default is `self_managed`.
 
 ### Embedding & GPU Support
 
-Embedding generation for vector blocking auto-detects the best available hardware:
+Vector blocking reads embeddings already stored on your records. The pipeline does not create them: generate them first with `EmbeddingService.ensure_embeddings_exist` ([how](docs/guides/PLATFORM_SETUP.md#generate-embeddings)). With `device="auto"` it picks the best available hardware:
 
 | Device | Platform | How to use |
 |--------|----------|------------|
@@ -270,15 +270,16 @@ Embedding generation for vector blocking auto-detects the best available hardwar
 | **MPS** | macOS with Apple Silicon | `device: auto` (auto-detected) or `device: mps` |
 | **CPU** | Any platform | `device: cpu` (fallback) |
 
+The `embedding:` section of a configuration file starts that runtime at the beginning of a run and reports its health:
+
 ```yaml
 embedding:
   model_name: all-MiniLM-L6-v2
   device: auto              # selects CUDA > MPS > CPU at runtime
-  max_batch_size: 256       # OOM safety cap for GPU workloads
-  runtime: pytorch          # or onnx for faster CPU inference
+  runtime: pytorch          # or onnxruntime, which also needs onnx_model_path
 ```
 
-The ONNX Runtime backend (`pip install "arango-entity-resolution[onnx]"`) provides faster CPU inference and supports export from any sentence-transformers model via `OnnxModelExporter`.
+`OnnxRuntimeEmbeddingBackend` (`pip install "arango-entity-resolution[onnx]"`) runs a sentence-transformers model exported to ONNX with `arango-er onnx-export` (`[onnx-export]` extra).
 
 ### LLM Match Curation
 
@@ -400,7 +401,7 @@ For address resolution specifically, there is a dedicated `AddressERPipeline` th
 
 ### Other Integrations
 - **Canonical-hub resolution** — `entity_resolution.canonical_hub` resolves one record to an existing canonical entity, or abstains or refuses with a stated reason, under an explicit precision and scope policy (read-only; native vector index only)
-- **ONNX Runtime** — faster CPU inference for embedding workloads
+- **ONNX Runtime** — an alternative inference backend for exported embedding models
 - **Incremental Resolver** — real-time single-record matching without batch re-run
 
 ### Web UI (Optional)
@@ -454,7 +455,7 @@ entity_resolution:
     store_results: true
 ```
 
-See [`config/er_config.example.yaml`](config/er_config.example.yaml) for a complete example with all options.
+See [`config/er_config.example.yaml`](config/er_config.example.yaml) for an example that shows the optional sections.
 
 ## Why ArangoDB?
 
@@ -521,8 +522,8 @@ Apple Silicon laptop against single-node ArangoDB 3.12 (detail and method in
 | DBLP-ACM | 4,910 | 6.0M | 32,278 | 7.1s | 0.3s |
 | DBLP-Scholar | 66,879 | 168M | 68,057 | 1160s | 0.8s |
 
-Blocking time grows faster than the data: DBLP-Scholar has ~13x the records of
-DBLP-ACM and takes ~140x as long. Throughput beyond these sizes has not been
+Blocking time grows faster than the data: DBLP-Scholar has ~14x the records of
+DBLP-ACM and takes ~160x as long. Throughput beyond these sizes has not been
 measured.
 
 Clustering backends scale from Union-Find (general purpose) through scipy sparse (large dense graphs) to GAE enterprise (millions of edges on dedicated compute).
@@ -534,7 +535,7 @@ src/entity_resolution/
 ├── core/           Entity resolver, configurable pipeline, incremental resolver, orchestrator
 ├── services/       Blocking, similarity, clustering, embedding, export services
 │   └── clustering_backends/   Union-Find, DFS, Sparse, AQL, GAE
-├── strategies/     Exact, BM25, vector, geographic, LSH, shard-parallel blocking
+├── strategies/     Exact, BM25, vector, LSH, graph, geographic, hybrid, shard-parallel blocking
 ├── mcp/            MCP server (17 tools, 2 resources)
 ├── reasoning/      LLM verifier, GraphRAG, feedback/active learning
 ├── enrichments/    Type constraints, context resolver, acronym handler, provenance sweeper
@@ -553,7 +554,7 @@ src/entity_resolution/
 | [API Reference](docs/api/API_REFERENCE.md) | CLI, MCP, Python, and config reference |
 | [Advanced Modules Guide](docs/guides/ADVANCED_MODULES_GUIDE.md) | Orchestrator, GraphRAG, geospatial, feedback, ETL |
 | [Performance Guide](docs/guides/PERFORMANCE_GUIDE.md) | Tuning and scaling |
-| [Platform Setup](docs/guides/PLATFORM_SETUP.md) | ArangoDB, Docker, and provider setup |
+| [Platform Setup](docs/guides/PLATFORM_SETUP.md) | Generating embeddings on CPU, Apple Silicon, NVIDIA and ONNX Runtime |
 | [Provider Matrix](docs/guides/PROVIDER_MATRIX.md) | LLM and embedding provider comparison |
 | [Migration Guide](docs/guides/MIGRATION_GUIDE_V3.md) | Upgrading from v1.x or v2.x |
 | [Benchmarks](docs/BENCHMARKS.md) | Measured results on public ER benchmarks |

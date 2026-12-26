@@ -18,7 +18,7 @@ graph TB
             BlockingService[Blocking Service<br/>Exact · BM25 · Vector · Geo · Graph · LSH]
             SimilarityService[Similarity Service<br/>WeightedFieldSimilarity<br/>Fellegi-Sunter Scoring]
             LLMVerifier[LLM Match Verifier<br/>Uncertain Pairs 0.55–0.80<br/>OpenRouter · OpenAI · Ollama]
-            ClusteringService[Clustering Service<br/>WCC — Python DFS + AQL Graph]
+            ClusteringService[Clustering Service<br/>WCC — Union-Find · Sparse<br/>AQL Graph · GAE]
             GoldenService[Golden Record Service<br/>most_complete · newest · first]
             EmbeddingService[Embedding Service<br/>Node2Vec · sentence-transformers<br/>ANN Vector Search]
             IncrementalResolver[Incremental Resolver<br/>Real-time single-record matching]
@@ -26,7 +26,7 @@ graph TB
 
         subgraph "MCP Layer"
             MCPServer[arango-er-mcp<br/>FastMCP Server<br/>stdio · SSE transports]
-            MCPTools[7 Tools<br/>find_duplicates · resolve_entity<br/>explain_match · get_clusters<br/>merge_entities · pipeline_status<br/>list_collections]
+            MCPTools[17 Tools<br/>find_duplicates · resolve_entity<br/>resolve_and_commit · explain_match<br/>get_clusters · merge_entities<br/>profiling and strategy advice]
             MCPResources[2 Resources<br/>collection summary<br/>cluster detail]
         end
 

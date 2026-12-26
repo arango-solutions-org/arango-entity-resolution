@@ -14,10 +14,14 @@ them to XPASS, which fails, so the pin has to be removed in the same commit.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import importlib
+import inspect
 import re
 import shlex
 import subprocess
+import warnings
 from pathlib import Path
 
 import pytest
@@ -215,7 +219,7 @@ def test_readme_ui_command_sets_the_ui_port() -> None:
 
     from entity_resolution.cli import main
 
-    (line,) = [l for l in _CLI_LINES if l.startswith("arango-er ui ")]
+    (line,) = [c for c in _CLI_LINES if c.startswith("arango-er ui ")]
     _, name, *args = shlex.split(line, comments=True)
     with click.Context(main) as ctx:
         params = main.get_command(ctx, name).make_context(name, args, parent=ctx).params
@@ -243,6 +247,278 @@ def test_relative_links_resolve() -> None:
             if file_part and not (path.parent / file_part).exists():
                 broken.append(f"{rel} -> {target}")
     assert not broken, "broken relative links:\n" + "\n".join(broken)
+
+
+# --- Every live document, not only the README -------------------------------
+#
+# The checks above kept the README honest while docs/ drifted for nine months:
+# guides called constructors with arguments that never existed, documented a
+# Foxx service that v3 removed, and set config keys the loader ignores. These
+# apply the same idea to every tracked document. Text after a "Historical
+# document" note is exempt, so a superseded plan is marked, not maintained.
+
+_HISTORICAL = "> **Historical document"
+_NOT_LIVE = ("docs/archive/", "docs/testing/", "research/", ".claude/", "CHANGELOG.md")
+
+
+def _live_docs() -> dict:
+    docs = {}
+    for rel in _tracked_markdown():
+        if rel.startswith(_NOT_LIVE):
+            continue
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8").split(_HISTORICAL, 1)[0]
+        docs[rel] = text
+    return docs
+
+
+_LIVE_DOCS = _live_docs()
+
+
+def _blocks(text: str, *languages: str):
+    """(line number, body) of each fenced block in one of ``languages``."""
+    for match in re.finditer(r"^```(\w*)[^\n]*\n(.*?)^```", text, re.S | re.M):
+        if match.group(1).lower() in languages:
+            yield text[: match.start(2)].count("\n") + 1, match.group(2)
+
+
+def _docs_with(*languages: str) -> list:
+    return [rel for rel, text in _LIVE_DOCS.items() if any(True for _ in _blocks(text, *languages))]
+
+
+def _import_name(module: str, name: str):
+    try:
+        return getattr(importlib.import_module(module), name)
+    except AttributeError:
+        return importlib.import_module(f"{module}.{name}")
+
+
+def _has_attribute(cls: type, name: str) -> bool:
+    """A class attribute, or one its (or a parent's) methods assign on self."""
+    if hasattr(cls, name):
+        return True
+    return any(
+        re.search(rf"self\.{name}\b", inspect.getsource(c))
+        for c in cls.__mro__
+        if c.__module__.startswith("entity_resolution")
+    )
+
+
+def _binding_error(target, call: ast.Call, bound: bool):
+    """Why ``call`` does not fit ``target``'s signature, or None."""
+    if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
+        return None
+    if any(isinstance(a, ast.Constant) and a.value is ... for a in call.args):
+        return None  # Strategy(...) in prose is an ellipsis, not an argument
+    args = [None] * (len(call.args) + bound)
+    try:
+        inspect.signature(target).bind(*args, **{k.arg: None for k in call.keywords})
+    except TypeError as exc:
+        return str(exc)
+    return None
+
+
+def _python_problems(text: str) -> list:
+    """Names, attributes and calls in a document's Python that the library lacks.
+
+    Imports and assignments carry over from one block to the next, as they do
+    for someone reading down the page.
+    """
+    problems, names, instances = [], {}, {}
+    for line, body in _blocks(text, "python", "py"):
+        try:
+            tree = ast.parse(body)
+        except SyntaxError as exc:
+            problems.append(f"line {line + (exc.lineno or 1) - 1}: {exc.msg}")
+            continue
+        nodes = sorted(
+            (n for n in ast.walk(tree) if hasattr(n, "lineno")), key=lambda n: (n.lineno, n.col_offset)
+        )
+        for node in nodes:
+            at = f"line {line + node.lineno - 1}"
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("entity_resolution"):
+                for alias in node.names:
+                    try:
+                        names[alias.asname or alias.name] = _import_name(node.module, alias.name)
+                    except ImportError:
+                        problems.append(f"{at}: cannot import {alias.name} from {node.module}")
+            elif isinstance(node, ast.Assign):
+                call = node.value
+                made = isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and names.get(call.func.id)
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        instances.pop(target.id, None)
+                        if inspect.isclass(made):
+                            instances[target.id] = made
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+                owner = instances.get(node.value.id) or names.get(node.value.id)
+                if inspect.isclass(owner) and not _has_attribute(owner, node.attr):
+                    problems.append(f"{at}: {owner.__name__} has no {node.attr!r}")
+            elif isinstance(node, ast.Call):
+                func, target, bound = node.func, None, False
+                if isinstance(func, ast.Name):
+                    target = names.get(func.id)
+                elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+                    cls = instances.get(func.value.id)
+                    owner = cls or names.get(func.value.id)
+                    if inspect.isclass(owner):
+                        target = getattr(owner, func.attr, None)
+                        static = inspect.getattr_static(owner, func.attr, None)
+                        bound = bool(cls) and inspect.isfunction(static)
+                error = _binding_error(target, node, bound) if callable(target) else None
+                if error:
+                    problems.append(f"{at}: {ast.unparse(func)}(): {error}")
+    return problems
+
+
+def test_live_docs_are_actually_being_checked() -> None:
+    # A gate that silently matches nothing would pass for ever.
+    assert len(_docs_with("python", "py")) >= 10
+    assert len(_docs_with("yaml")) >= 8
+    assert len(_LIVE_DOCS["docs/guides/QUICK_START.md"]) > 1000
+
+
+def test_docs_checker_reports_each_kind_of_drift() -> None:
+    fence = "```"
+    text = f"""{fence}python
+from entity_resolution import VectorBlockingStrategy, NoSuchThing
+strategy = VectorBlockingStrategy(db, "companies", field="name")
+strategy.sweep()
+{fence}
+{fence}python
+strategy.generate_candidates(limit=3)
+{fence}
+"""
+    problems = "\n".join(_python_problems(text))
+    assert "cannot import NoSuchThing" in problems
+    assert "unexpected keyword argument 'field'" in problems
+    assert "has no 'sweep'" in problems
+    assert "unexpected keyword argument 'limit'" in problems
+
+
+@pytest.mark.parametrize("rel", _docs_with("python", "py"))
+def test_live_doc_python_matches_the_library(rel: str) -> None:
+    problems = _python_problems(_LIVE_DOCS[rel])
+    assert not problems, f"{rel}:\n" + "\n".join(problems)
+
+
+def _cli_lines(text: str) -> list:
+    lines = []
+    for start, body in _blocks(text, "bash", "sh", "shell"):
+        for offset, line in enumerate(body.replace("\\\n", "  ").splitlines()):
+            match = re.match(r"\s*(?:\w+=\S+\s+)*arango-er\s+(.*)", line)
+            if match:
+                lines.append((start + offset, re.split(r"\s[|>&]", match.group(1))[0]))
+    return lines
+
+
+@pytest.mark.parametrize("rel", [r for r, t in _LIVE_DOCS.items() if _cli_lines(t)])
+def test_live_doc_cli_commands_parse(rel: str) -> None:
+    import click
+
+    from entity_resolution.cli import main
+
+    problems = []
+    for line, command_line in _cli_lines(_LIVE_DOCS[rel]):
+        name, *args = shlex.split(command_line, comments=True) or ["--help"]
+        if name.startswith("-"):
+            continue
+        with click.Context(main) as ctx:
+            command = main.get_command(ctx, name)
+            if command is None:
+                problems.append(f"line {line}: no such subcommand {name}")
+                continue
+            try:
+                command.make_context(name, args, parent=ctx)
+            except click.exceptions.Exit:
+                pass  # --help
+            except click.BadParameter as exc:
+                # The reader supplies config.yaml; every other complaint is ours.
+                if "does not exist" not in exc.message:
+                    problems.append(f"line {line}: {name}: {exc.message}")
+            except click.UsageError as exc:
+                problems.append(f"line {line}: {name}: {exc.message}")
+    assert not problems, f"{rel}:\n" + "\n".join(problems)
+
+
+_CONFIG_SECTIONS = {
+    "entity_resolution", "blocking", "similarity", "clustering", "embedding", "active_learning", "edges",
+}
+
+
+def _config_problems(document: str) -> list:
+    """What the real loader and validator object to in one YAML example."""
+    parsed = yaml.safe_load(document)
+    if not isinstance(parsed, dict) or not _CONFIG_SECTIONS & set(parsed):
+        return []
+    body = parsed.get("entity_resolution", parsed)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        config = ERPipelineConfig.from_dict({"entity_resolution": _as_pipeline_dict(parsed)})
+    problems = [str(w.message) for w in caught if "nothing reads" in str(w.message)]
+    if "collection_name" in body:
+        problems += config.validate()
+    elif config.embedding is not None:
+        problems += config.embedding.validate()
+    return problems
+
+
+@pytest.mark.parametrize("rel", _docs_with("yaml", "yml"))
+def test_live_doc_yaml_is_config_the_loader_accepts(rel: str) -> None:
+    problems = [
+        f"line {line}: {problem}"
+        for line, body in _blocks(_LIVE_DOCS[rel], "yaml", "yml")
+        for problem in _config_problems(body)
+    ]
+    assert not problems, f"{rel}:\n" + "\n".join(problems)
+
+
+def test_example_config_file_is_accepted() -> None:
+    # It set four sections nothing reads, and a deprecated strategy, for months.
+    example = REPO_ROOT / "config" / "er_config.example.yaml"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert ERPipelineConfig.from_yaml(example).validate() == []
+
+
+def test_live_docs_name_files_that_exist() -> None:
+    path = re.compile(r"`((?:src|scripts|examples|tests|docs|config|ci|ui)/[\w./-]+\.\w+)(?::\d+)?`")
+    missing = [
+        f"{rel}: {name}"
+        for rel, text in _LIVE_DOCS.items()
+        for name in path.findall(text)
+        # Some tables give paths inside the package.
+        if not (REPO_ROOT / name).exists() and not (REPO_ROOT / "src/entity_resolution" / name).exists()
+    ]
+    assert not missing, "\n".join(missing)
+
+
+def _api_reference_table(start: str, end: str) -> set:
+    section = _LIVE_DOCS["docs/api/API_REFERENCE.md"].split(start, 1)[1].split(end, 1)[0]
+    return set(re.findall(r"^\| `([a-z_-]+)` \|", section, re.M))
+
+
+def test_api_reference_lists_every_cli_command() -> None:
+    from entity_resolution.cli import main
+
+    assert _api_reference_table("## CLI Reference", "\n### ") == set(main.commands)
+
+
+def test_api_reference_lists_every_mcp_tool() -> None:
+    assert _api_reference_table("### Tools", "\n### ") == _registered_mcp_tools()
+
+
+def test_guides_do_not_carry_a_version_stamp() -> None:
+    # "Version: 3.5.1" headers outlived ten releases. A guide describes the
+    # version it ships with; check_version_consistency.py owns the few places
+    # that state the number. BENCHMARKS.md is exempt: its version says what was
+    # measured, and must not move without a new run.
+    stamp = re.compile(r"^\*\*Version:\*\*\s*v?\d|for `?v\d+\.\d+\.\d+`?\.$", re.M)
+    stamped = [
+        rel
+        for rel, text in _LIVE_DOCS.items()
+        if rel.startswith(("docs/", "config/")) and rel != "docs/BENCHMARKS.md" and stamp.search(text)
+    ]
+    assert not stamped, f"remove the version stamp from: {stamped}"
 
 
 def test_version_is_consistent_everywhere_it_is_stated() -> None:

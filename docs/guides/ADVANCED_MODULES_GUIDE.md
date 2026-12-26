@@ -1,7 +1,5 @@
 # Advanced Modules Guide
 
-**Version:** 3.5.1 | **Last Updated:** March 30, 2026
-
 Reference documentation for advanced modules exported by `arango-entity-resolution` that extend the core pipeline with orchestration, geospatial validation, graph-RAG linking, ETL canonicalization, and more.
 
 ---
@@ -67,7 +65,7 @@ from entity_resolution import (
 
 collect = CollectBlockingStrategy(db, "companies", blocking_fields=["phone", "state"])
 bm25 = BM25BlockingStrategy(db, "companies", search_field="name", search_view="companies_view")
-vector = VectorBlockingStrategy(db, "companies", field="name")
+vector = VectorBlockingStrategy(db, "companies", embedding_field="embedding_vector")
 
 orchestrator = MultiStrategyOrchestrator(
     strategies=[collect, bm25, vector],
@@ -95,6 +93,9 @@ config = {
 orchestrator = MultiStrategyOrchestrator.from_config(db, config)
 ```
 
+The other types are `vector`, `lsh` and `graph_embedding`; they take the same keys as
+in a pipeline's `blocking` section. Every entry needs its own `collection`.
+
 ### When to Use
 
 - **Use this** when a single blocking strategy doesn't achieve the recall you need. Union mode maximises recall; intersection mode maximises precision.
@@ -107,6 +108,9 @@ orchestrator = MultiStrategyOrchestrator.from_config(db, config)
 **Module:** `entity_resolution.core.address_pipeline`
 
 Config-driven address entity resolution pipeline. Wraps `AddressERService` with YAML configuration, progress callbacks, and structured result metadata.
+
+> **Known issue: spaces in street names are ignored.** `1 23RD ST` and `12 3RD ST`
+> are treated as the same street when the city, state and postal code also match.
 
 ### API
 
@@ -300,7 +304,7 @@ result = geo.validate_pair(
     {"lat": 40.7128, "lon": -74.0060},   # New York
     {"lat": 40.7580, "lon": -73.9855},   # Midtown
 )
-print(result)  # {"valid": True, "distance_km": 5.12, "reason": "within range"}
+print(result)  # {"valid": True, "distance_km": 5.31, "reason": "within range"}
 
 # Filter a candidate list
 records = {
@@ -696,8 +700,7 @@ result = verifier.verify(record_a, record_b, score=0.72, field_scores=fs)
 ### When to Use
 
 - **Use this** after accumulating enough LLM verdicts (20+ by default) to replace hand-tuned thresholds.
-- Uses `scikit-learn` isotonic regression when available; falls back to percentile analysis otherwise.
-- The `[ml]` extra provides scikit-learn: `pip install "arango-entity-resolution[ml]"`.
+- Uses `scikit-learn` isotonic regression (a core dependency, nothing extra to install), with percentile analysis as a fallback.
 
 ---
 

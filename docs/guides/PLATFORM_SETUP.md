@@ -1,14 +1,37 @@
 # Platform Setup Guide
 
-**Version:** 3.5.1 | **Last Updated:** March 30, 2026
+How to run embedding generation on a CPU, on Apple Silicon, on an NVIDIA GPU, or
+through ONNX Runtime.
 
-This guide covers hardware-specific setup for embedding generation and GPU-accelerated workloads across supported platforms.
+---
+
+## Generate Embeddings
+
+Vector, LSH and other embedding-based blocking read vectors already stored on your
+records. **The pipeline does not create them.** The `embedding:` section of a
+configuration file starts the runtime and reports whether it works; write the
+vectors first with `EmbeddingService`:
+
+```python
+from entity_resolution import EmbeddingService
+
+service = EmbeddingService(
+    model_name="all-MiniLM-L6-v2",
+    device="auto",          # CUDA, then MPS, then CPU; the default here is "cpu"
+    max_batch_size=256,     # cap the batch size on a GPU
+)
+stats = service.ensure_embeddings_exist("companies", text_fields=["name", "city"])
+print(stats["generated"])
+```
+
+[Vector Search Setup](../../config/vector_search_setup.md) covers the vector index
+and blocking on the result.
 
 ---
 
 ## CPU (All Platforms)
 
-CPU is the default and requires no extra setup.
+A CPU needs no extra setup.
 
 ```bash
 pip install arango-entity-resolution[ml]
@@ -20,8 +43,6 @@ entity_resolution:
     device: cpu
     runtime: pytorch
 ```
-
-Typical throughput: ~50–200 records/second depending on model size and CPU.
 
 ---
 
@@ -71,9 +92,9 @@ print(torch.backends.mps.is_built())      # True if PyTorch built with MPS
 
 ### Performance Notes
 
-- MPS is typically 2-5x faster than CPU for embedding generation
+- Measure MPS against the CPU on your own records with `arango-er embedding-benchmark`
 - Some operations may fall back to CPU silently — check logs for warnings
-- `max_batch_size` can be increased (e.g., 256–512) on machines with 16GB+ unified memory
+- A larger `max_batch_size` is possible on machines with more unified memory
 
 ---
 
@@ -101,7 +122,6 @@ entity_resolution:
   embedding:
     device: auto    # auto-detects CUDA
     runtime: pytorch
-    max_batch_size: 512
 ```
 
 ### Verification
@@ -117,19 +137,20 @@ print(torch.cuda.get_device_properties(0).total_memory / 1e9)  # GB
 
 If you encounter CUDA out-of-memory errors, reduce `max_batch_size`:
 
-```yaml
-entity_resolution:
-  embedding:
-    max_batch_size: 64   # reduce until stable
+```python
+service = EmbeddingService(device="cuda", max_batch_size=64)   # reduce until stable
 ```
 
-The system will log a warning and automatically retry with smaller batches.
+`EmbeddingService` logs a warning that suggests a smaller batch and raises the
+error; it does not retry.
 
 ---
 
 ## ONNX Runtime (Optional)
 
-ONNX Runtime provides an alternative inference backend with platform-specific accelerators.
+ONNX Runtime is an alternative inference backend. `EmbeddingService` does not use
+it: run an exported model with `OnnxRuntimeEmbeddingBackend`. In a configuration
+file, `runtime: onnxruntime` starts and health-checks the session.
 
 ### Installation
 
@@ -139,6 +160,17 @@ pip install arango-entity-resolution[onnx]
 
 # GPU (CUDA)
 pip install onnxruntime-gpu
+
+# Export a model, with its tokenizer
+pip install "arango-entity-resolution[onnx-export]"
+arango-er onnx-export all-MiniLM-L6-v2 --output-dir ./models/all-MiniLM-L6-v2
+```
+
+```python
+from entity_resolution import OnnxRuntimeEmbeddingBackend
+
+backend = OnnxRuntimeEmbeddingBackend("./models/all-MiniLM-L6-v2/model.onnx")
+vectors = backend.encode(["Acme Corp Boston", "Acme Corporation Boston"])
 ```
 
 ### Supported Providers
@@ -157,32 +189,33 @@ entity_resolution:
   embedding:
     runtime: onnxruntime
     provider: auto         # selects best available
-    onnx_model_path: ./models/all-MiniLM-L6-v2.onnx
+    onnx_model_path: ./models/all-MiniLM-L6-v2/model.onnx   # required
 ```
 
 ### Provider Auto-Selection
 
 When `provider: auto`:
 
-1. **macOS** — CoreML if available, else CPU
-2. **Linux** — TensorRT > CUDA > CPU (first available wins)
-3. **All** — CPU as final fallback
+1. **Apple Silicon**: CoreML if available, else CPU
+2. **Everything else**: TensorRT, then CUDA, then CPU (the first one ONNX Runtime lists)
+
+[ONNX Runtime Provider Compatibility](PROVIDER_COMPATIBILITY_MATRIX.md) describes what happens when a provider fails.
 
 ---
 
 ## Device Auto-Detection
 
-Setting `device: auto` (the default since v3.4.0) runs this resolution:
+`device: auto` is the default in a configuration file (`EmbeddingService` itself defaults to `cpu`). It checks:
 
 1. Check for CUDA (`torch.cuda.is_available()`)
 2. Check for MPS (`torch.backends.mps.is_available()`)
 3. Fall back to CPU
 
-The resolved device is logged at startup and included in pipeline metadata:
+The resolved device is included in the pipeline's results, and on the service:
 
 ```python
 service = EmbeddingService(model_name="all-MiniLM-L6-v2", device="auto")
-print(service.resolved_device)  # "mps", "cuda", or "cpu"
+print(service.device)  # "mps", "cuda", or "cpu"
 ```
 
 ---

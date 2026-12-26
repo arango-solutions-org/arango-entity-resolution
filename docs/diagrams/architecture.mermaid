@@ -16,7 +16,7 @@ graph TB
         
         subgraph "Core Services"
             BlockingService[Blocking Service<br/>Candidate Generation]
-            SimilarityService[Similarity Service<br/>Fellegi-Sunter Framework]
+            SimilarityService[Similarity Service<br/>Weighted or Fellegi-Sunter Scoring]
             ClusteringService[Clustering Service<br/>Graph Algorithms]
             GoldenService[Golden Record Service<br/>Master Creation]
         end
@@ -24,7 +24,6 @@ graph TB
         subgraph "Infrastructure"
             DataManager[Data Manager<br/>Ingestion & Validation]
             DatabaseManager[Database Manager<br/>Connection & Transaction]
-            FoxxServices[Foxx Microservices<br/>High-Performance Computing]
         end
     end
 
@@ -32,7 +31,7 @@ graph TB
         GoldenRecords[Golden Records<br/>Master Customer Data]
         Clusters[Entity Clusters<br/>Relationship Groups]
         Reports[Analytics Reports<br/>Quality Metrics]
-        API[REST API<br/>Integration Endpoints]
+        API[CLI · MCP Server<br/>Workbench REST API]
     end
 
     subgraph "Demo & Presentation"
@@ -68,10 +67,6 @@ graph TB
     DatabaseManager -.-> Graph
     DatabaseManager -.-> Search
 
-    FoxxServices -.-> BlockingService
-    FoxxServices -.-> SimilarityService
-    FoxxServices -.-> ClusteringService
-
     GoldenService --> GoldenRecords
     ClusteringService --> Clusters
     GoldenService --> Reports
@@ -90,6 +85,6 @@ graph TB
 
     class CRM,Marketing,Sales,Support,External dataSource
     class Documents,Graph,Search database
-    class BlockingService,SimilarityService,ClusteringService,GoldenService,DataManager,DatabaseManager,FoxxServices service
+    class BlockingService,SimilarityService,ClusteringService,GoldenService,DataManager,DatabaseManager service
     class GoldenRecords,Clusters,Reports,API output
     class InteractiveDemo,DatabaseInspector,BusinessAnalytics demo

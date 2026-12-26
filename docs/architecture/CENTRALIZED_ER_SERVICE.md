@@ -588,7 +588,7 @@ The centralized service is successful when:
 
 ## Related Documents
 
-- [System Design](DESIGN.md) — current architecture
+- [System Design](DESIGN.md) — architecture overview
 - [PRD](../PRD.md) — product requirements and roadmap
 - [API Reference](../api/API_REFERENCE.md)
 - [Advanced Modules Guide](../guides/ADVANCED_MODULES_GUIDE.md)

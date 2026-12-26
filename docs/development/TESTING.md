@@ -1,5 +1,8 @@
 # Testing Guide
 
+> **Historical document** from January 2026, kept for reference and not updated.
+> For the current state, see [the Testing Guide](../TESTING.md).
+
 This document provides comprehensive testing instructions for the ArangoDB Entity Resolution System, covering setup, strategies, and workflows for both development and production environments.
 
 ## Table of Contents

@@ -1,5 +1,8 @@
 # Merge Conflict Analysis
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the changelog](../../CHANGELOG.md).
+
 **Date:** December 2, 2025 
 **Context:** v2.x enhancements merged with v3.0 release
 

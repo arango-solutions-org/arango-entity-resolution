@@ -1,10 +1,9 @@
 # ONNX Runtime Provider Compatibility Matrix
 
-**Version:** 3.5.1 | **Last Updated:** March 30, 2026
-
-This document provides a detailed compatibility matrix for ONNX Runtime embedding
-providers in the arango-entity-resolution system, covering platform requirements,
-auto-detection behavior, fallback chains, and known limitations.
+Platform requirements, provider selection, fallback and known limitations of
+`OnnxRuntimeEmbeddingBackend`. In a configuration file, `runtime: onnxruntime`
+starts and health-checks this backend; the pipeline does not generate embeddings
+(see [Generate Embeddings](PLATFORM_SETUP.md#generate-embeddings)).
 
 **Related docs:**
 - [Platform Setup Guide](PLATFORM_SETUP.md) -- hardware-specific installation and configuration
@@ -23,12 +22,11 @@ auto-detection behavior, fallback chains, and known limitations.
 | Hardware | Any x86_64 or arm64 CPU |
 | Driver versions | N/A |
 | Python package | `pip install arango-entity-resolution[onnx]` (installs `onnxruntime`) |
-| Auto-detection | Always available; final fallback for all platforms |
+| Auto-detection | Always available; used when no accelerator is listed |
 | Known limitations | None -- universally supported |
-| Performance | Baseline reference (1x). Throughput scales with core count. |
+| Performance | The baseline to compare the others with |
 
-CPU is the default and guaranteed provider. Every other provider falls back to CPU
-on initialization failure. All sentence-transformers ONNX exports are expected to
+CPU is the default provider (`provider: cpu`). All sentence-transformers ONNX exports are expected to
 work on CPU without restriction.
 
 ### CoreML (CoreMLExecutionProvider)
@@ -39,9 +37,9 @@ work on CPU without restriction.
 | Hardware | Apple M1/M2/M3/M4 (Neural Engine + GPU); Intel Mac (GPU only) |
 | Driver versions | macOS 12.3+ (Monterey or later); Xcode Command Line Tools recommended |
 | Python package | `pip install onnxruntime` (CoreML provider is built into the macOS wheel) |
-| Auto-detection | Selected when `provider: auto` on macOS if CoreMLExecutionProvider is listed in `ort.get_available_providers()` |
+| Auto-detection | Selected when `provider: auto` on Apple Silicon if CoreMLExecutionProvider is listed in `ort.get_available_providers()`; on an Intel Mac, request `coreml` explicitly |
 | Known limitations | See section below |
-| Performance | Typically 1.5--3x faster than CPU on Apple Silicon; varies by model and op coverage |
+| Performance | Not a safe assumption: in our development runs on Apple Silicon (March 2026, MiniLM models) CoreML was slower than the CPU. Benchmark your model first |
 
 **CoreML known limitations:**
 
@@ -65,7 +63,7 @@ work on CPU without restriction.
 | Python package | `pip install onnxruntime-gpu` (replaces `onnxruntime` package) |
 | Auto-detection | Selected when `provider: auto` on Linux if CUDAExecutionProvider is available and TensorRT is not |
 | Known limitations | See section below |
-| Performance | Typically 3--10x faster than CPU; highly dependent on GPU model and batch size |
+| Performance | Not measured here; depends on the GPU, model and batch size |
 
 **CUDA known limitations:**
 
@@ -73,8 +71,8 @@ work on CPU without restriction.
   Install only one.
 - CUDA/cuDNN version mismatches cause silent session creation failures. Verify
   versions with `nvidia-smi` and `onnxruntime.get_device()`.
-- Large models or batch sizes can trigger OOM. Reduce `max_batch_size` or use
-  the OOM-protection retry built into the backend.
+- Large models or batch sizes can trigger OOM. Reduce `max_batch_size`. The backend
+  retries a failed batch once in halves, then raises the error.
 
 ### TensorRT (TensorrtExecutionProvider)
 
@@ -86,7 +84,7 @@ work on CPU without restriction.
 | Python package | `pip install onnxruntime-gpu` (TensorRT provider included in GPU wheel) |
 | Auto-detection | Selected first when `provider: auto` on Linux if TensorrtExecutionProvider is available |
 | Known limitations | See section below |
-| Performance | Typically 5--15x faster than CPU; best throughput for batch embedding on supported hardware |
+| Performance | Not measured here; depends on the GPU, model and batch size |
 
 **TensorRT known limitations:**
 
@@ -103,79 +101,45 @@ work on CPU without restriction.
 
 ## Model Compatibility
 
-Most sentence-transformers models export to ONNX and work across all providers.
-The table below lists models that have been explicitly tested in CI or development.
+Most sentence-transformers models export to ONNX. Development runs covered exports of
+`all-MiniLM-L6-v2` and `paraphrase-MiniLM-L3-v2` on the CPU and CoreML providers.
+No other model, and no NVIDIA run, has a recorded result in this repository.
 
-| Model | CPU | CoreML (macOS) | CUDA (Linux) | TensorRT (Linux) | Notes |
-|-------|-----|----------------|--------------|-------------------|-------|
-| `all-MiniLM-L6-v2` | Tested | Tested | Tested | Tested | Primary CI model; small and fast |
-| `all-MiniLM-L12-v2` | Tested | Tested | Tested | Tested | Higher quality, moderate size |
-| `all-mpnet-base-v2` | Tested | Tested | Tested | Not tested | Larger model; good accuracy |
-| `paraphrase-MiniLM-L6-v2` | Tested | Tested | Not tested | Not tested | Paraphrase-optimized variant |
-| `multi-qa-MiniLM-L6-cos-v1` | Tested | Not tested | Not tested | Not tested | QA-optimized; CPU verified |
-
-**General model compatibility notes:**
-
-- Any model that exports to ONNX opset 14--17 is expected to work on all providers.
-- Opset 18+ models may encounter unsupported ops on CoreML or TensorRT, causing
-  partial subgraph fallback. Check `resolved_provider` and `fallback_count` in
-  runtime-health telemetry to detect this.
-- Custom fine-tuned models should be validated with `arango-er runtime-health`
-  before production use.
+- Newer ONNX opsets may contain ops that CoreML or TensorRT cannot run, which then
+  run on the CPU inside the same session. Check `active_session_providers` in the
+  `arango-er runtime-health` output.
+- Validate a fine-tuned model with `arango-er runtime-health` before production use.
 
 ---
 
 ## Fallback Chain
 
-The ONNX Runtime backend uses a deterministic fallback chain that depends on the
-platform and available providers.
+The provider is chosen once, from what ONNX Runtime reports as available.
 
-### macOS Apple Silicon
+### Apple Silicon
 
-```
-CoreML -> CPU
-```
+With `provider: auto`, CoreML if it is available, else CPU. After loading a CoreML
+session, the backend runs `coreml_warmup_runs` batches. If their p95 latency exceeds
+`coreml_max_p95_latency_ms`, it switches to CPU and records the reason in
+`last_fallback_reason` (`coreml warmup p95 latency exceeded threshold: ...`).
 
-1. If `provider: auto`, the backend checks for `CoreMLExecutionProvider`.
-2. If CoreML is available, a warmup probe runs `coreml_warmup_runs` batches.
-3. If warmup p95 latency exceeds `coreml_max_p95_latency_ms`, CoreML is abandoned
-   and the backend falls back to CPU. The `last_fallback_reason` field records the
-   cause (e.g., `warmup_latency_exceeded`).
-4. If CoreML is not available in `ort.get_available_providers()`, CPU is used
-   directly.
+### Everything Else
 
-### Linux NVIDIA
-
-```
-TensorRT -> CUDA -> CPU
-```
-
-1. If `provider: auto`, the backend checks providers in priority order:
-   TensorRT, then CUDA, then CPU.
-2. The first provider that initializes successfully is used.
-3. If TensorRT initialization fails (e.g., version mismatch, unsupported ops),
-   the backend tries CUDA.
-4. If CUDA initialization also fails, the backend falls back to CPU.
-
-### Other Platforms (Linux without NVIDIA, Windows, Intel Mac)
-
-```
-CPU
-```
-
-CPU is used directly. No accelerator probing occurs.
+With `provider: auto`, the first of TensorRT, CUDA and CPU that is available. This is
+a choice, not a chain of attempts: if TensorRT is listed but its session cannot be
+created, CUDA is not tried.
 
 ### Failure Behavior
 
 | Scenario | Behavior |
 |----------|----------|
-| Provider fails to initialize | Next provider in chain is tried; `fallback_count` incremented |
+| Requested provider is not in `ort.get_available_providers()` | CPU is used; `fallback_count` incremented |
+| Session creation raises an error | The error is raised; no other provider is tried |
 | Provider encounters unsupported op | Subgraph runs on CPU; session stays on original provider but with mixed execution |
-| All providers fail | CPU is used as final fallback (always succeeds) |
-| `fallback_to_cpu: false` set explicitly | Initialization error is raised instead of falling back |
-| Provider produces OOM | Backend retries with reduced batch size; if still failing, raises error |
+| `fallback_to_cpu=False` passed to `OnnxRuntimeEmbeddingBackend` | No fallback; ONNX Runtime's own error is raised. There is no configuration-file key: the pipeline always allows the fallback |
+| A batch fails during inference (for example OOM) | Retried once in two halves; if a half fails, the error is raised |
 
-Fallback events are logged at WARNING level and recorded in telemetry fields:
+Fallbacks are recorded in telemetry fields:
 - `fallback_count` -- total number of fallbacks during backend lifetime
 - `last_fallback_reason` -- human-readable reason for the most recent fallback
 - `requested_provider` vs `resolved_provider` -- shows whether fallback occurred
@@ -197,20 +161,21 @@ arango-er runtime-health -c config.yaml | jq '{
 
 ## Quick Reference
 
-Provider-by-platform status matrix:
+Provider-by-platform status:
 
 | Provider | macOS Apple Silicon | macOS Intel | Linux x86_64 (NVIDIA) | Linux x86_64 (no GPU) | Windows |
 |----------|--------------------:|------------:|----------------------:|----------------------:|--------:|
 | CPU | Supported | Supported | Supported | Supported | Supported |
-| CoreML | Supported | Supported | Not available | Not available | Not available |
+| CoreML | Experimental | Experimental | Not available | Not available | Not available |
 | CUDA | Not available | Not available | Experimental | Not available | Not available |
 | TensorRT | Not available | Not available | Experimental | Not available | Not available |
 
 **Status definitions:**
 
-- **Supported** -- tested in CI, expected to work in production.
-- **Experimental** -- functional but not yet promoted to default; may require
-  manual configuration or have edge-case issues. Use `arango-er runtime-health-gate`
+- **Supported** -- expected to work. CI tests the runtime health commands on Linux
+  and Windows CPUs when that code changes; the Apple Silicon and NVIDIA lanes need
+  self-hosted runners and run only when started by hand.
+- **Experimental** -- implemented but not promoted to default. Use `arango-er runtime-health-gate`
   to validate before relying on it.
 - **Not available** -- provider cannot be used on this platform (hardware or
   driver dependencies are not met).
@@ -226,39 +191,33 @@ Provider-by-platform status matrix:
 
 ### Configuration Quick Reference
 
+Every ONNX configuration needs `onnx_model_path`; `arango-er onnx-export` creates
+the model. Only the provider changes:
+
 ```yaml
 # CPU (explicit)
 entity_resolution:
   embedding:
     runtime: onnxruntime
+    onnx_model_path: ./models/all-MiniLM-L6-v2/model.onnx
     provider: cpu
+```
 
-# Auto-select best available
-entity_resolution:
-  embedding:
-    runtime: onnxruntime
-    provider: auto
+```yaml
+# Best available: CoreML on Apple Silicon; else TensorRT, CUDA or CPU
+provider: auto
+```
 
-# CoreML (macOS, explicit)
-entity_resolution:
-  embedding:
-    runtime: onnxruntime
-    provider: coreml
-    coreml_use_basic_optimizations: true
-    coreml_warmup_runs: 10
-    coreml_max_p95_latency_ms: 65.0
+```yaml
+# CoreML, with its warmup settings
+provider: coreml
+coreml_use_basic_optimizations: true
+coreml_warmup_runs: 10
+coreml_max_p95_latency_ms: 65.0
+```
 
-# CUDA (Linux, explicit)
-entity_resolution:
-  embedding:
-    runtime: onnxruntime
-    provider: cuda
-
-# TensorRT (Linux, explicit)
-entity_resolution:
-  embedding:
-    runtime: onnxruntime
-    provider: tensorrt
+```yaml
+provider: cuda        # or tensorrt; both Linux
 ```
 
 ---

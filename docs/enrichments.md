@@ -1,8 +1,6 @@
 # Entity Resolution Enrichments
 
 **Package:** `entity_resolution.enrichments`
-**Status:** Integrated
-**Documentation:** Specialized components for hierarchical and technical domain entity resolution
 
 ---
 
@@ -19,7 +17,10 @@ The Enrichments package provides components that address common challenges in en
 
 ## Validation Results
 
-The components have been validated across different domains to ensure generalizability:
+The components, used together, were compared with name-only matching on two small
+labelled sets: 15 hardware pairs and 12 medical pairs, labelled by one person. Read
+these as a proof of concept, not as evidence of how they will do on your data. The
+[methodology](validation/validation_methodology.md) lists the limits.
 
 ### Hardware Domain
 
@@ -29,7 +30,7 @@ The components have been validated across different domains to ensure generaliza
 | Recall | 0.11 | 0.44 | +0.33 |
 | F1 | 0.18 | 0.62 | +0.43 |
 
-**Key Finding:** Perfect precision (no false positives) was achieved by enforcing type compatibility.
+No false positives remained (4 of 4 predicted matches were correct); 5 of the 9 true matches were still missed.
 
 ### Medical Domain
 
@@ -39,7 +40,7 @@ The components have been validated across different domains to ensure generaliza
 | Recall | 0.00 | 1.00 | +1.00 |
 | F1 | 0.00 | 0.94 | +0.94 |
 
-**Key Finding:** Acronym expansion was critical for medical abbreviations where the baseline failed to find any matches.
+The names are abbreviations, so name-only matching found none of the 8 true matches; acronym expansion is what makes them comparable.
 
 ---
 
@@ -70,9 +71,14 @@ is_ok = type_filter.is_compatible('diagnosis', 'medication') # False
 ```python
 from entity_resolution.enrichments import HierarchicalContextResolver
 
-resolver = HierarchicalContextResolver(weight=0.3)
-# Resolving an item within a specific parent context
-matches = resolver.resolve_with_context(item, candidates, "cardiology department")
+resolver = HierarchicalContextResolver(context_weight=0.3)
+matches = resolver.resolve_with_context(
+    item={"name": "valve disease"},
+    candidates=[{"name": "mitral valve disease", "description": "cardiology department"}],
+    parent_context="cardiology department",
+    base_similarity_fn=lambda candidate: 0.8,   # your own scoring function
+)
+print(matches[0]["final_score"])
 ```
 
 ### Acronym Expansion Handler
@@ -97,8 +103,14 @@ terms = handler.expand_search_terms('MI')
 from entity_resolution.enrichments import RelationshipProvenanceSweeper
 
 sweeper = RelationshipProvenanceSweeper()
-# Remap original relationships to the new golden entity
-swept_results = sweeper.sweep(relationships, entity_remapping)
+golden_relationships = sweeper.sweep_relationships(
+    entity_mapping={"conditions/a": "golden/1", "conditions/b": "golden/1"},
+    relationships=[
+        {"_id": "r/1", "_from": "conditions/a", "_to": "drugs/x", "type": "treated_by"},
+        {"_id": "r/2", "_from": "conditions/b", "_to": "drugs/x", "type": "treated_by"},
+    ],
+)
+# One relationship from golden/1 to drugs/x, whose provenance lists both originals
 ```
 
 ---
@@ -127,7 +139,7 @@ All components include comprehensive unit tests:
 pytest tests/enrichments/test_components.py -v
 ```
 
-Validation metrics can be reproduced using:
+To reproduce the numbers above:
 ```bash
 python3 docs/validation/validate_metrics.py --domain hardware
 python3 docs/validation/validate_metrics.py --domain medical

@@ -1,5 +1,8 @@
 # End-to-End Test Results
 
+> **Historical document** from November 2025, kept for reference and not updated.
+> For the current state, see [the Testing Guide](../TESTING.md).
+
 **Date**: November 17, 2025 
 **Status**: **ALL TESTS PASSED** 
 **Version**: 3.0.0

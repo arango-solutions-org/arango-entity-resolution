@@ -1,5 +1,8 @@
 # WCC Performance Fix - Customer Summary
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the Performance Guide](../../guides/PERFORMANCE_GUIDE.md).
+
 **For:** dnb_er Project Team 
 **Date:** December 2, 2025 
 **Status:** **FIXED - READY FOR YOUR TESTING** 

@@ -1,4 +1,4 @@
-# Graph Algorithms in Entity Resolution: UPSERT-based Edge Creation and WCC Clustering
+# Graph Algorithms in Entity Resolution: Idempotent Edges and WCC Clustering
 
 ## Overview
 
@@ -33,84 +33,37 @@ If our threshold is 0.7, traditional approaches would miss the B <-> C connectio
 
 This approach handles **transitive closure**: If A connects to B, and A connects to C, then A, B, and C should all be in the same entity cluster, even if B and C don't directly match well.
 
-## UPSERT-based Edge Creation Strategy
+## Writing Edges So a Rerun Is Safe
 
-### The Problem with Simple Edge Creation
+If every run inserted new edges, a second run would duplicate the first, and a run
+that failed halfway could not simply be repeated.
 
-Traditional approaches create edges with simple INSERT operations:
-```sql
-INSERT INTO similarities (_from, _to, score) VALUES (@from, @to, @score)
-```
+`SimilarityEdgeService` avoids both by deriving each edge's `_key` from the two
+records it joins. The same pair always produces the same key, so the write either
+creates the edge or meets the one already there:
 
-**Problems:**
-1. **Duplicate edges** when processing runs multiple times
-2. **No score evolution** when algorithms improve
-3. **No historical context** about confidence
-4. **Pipeline fragility** - failures mean starting over
+| Setting | What happens to an existing edge |
+|---------|----------------------------------|
+| `update_existing=False` (the service's default) | Kept as first written |
+| `update_existing=True` (what the pipeline uses) | Score and metadata are refreshed; a steward's verdict on the edge is kept |
 
-### Our UPSERT Solution
-
-```javascript
-UPSERT { _from: @from, _to: @to }
-INSERT {
-_from: @from,
-_to: @to,
-similarity_score: @score,
-field_scores: @fieldScores,
-is_match: @isMatch,
-algorithm: "fellegi_sunter",
-created_at: DATE_NOW(),
-update_count: 1
-}
-UPDATE {
-similarity_score: @forceUpdate ? @score : AVERAGE([OLD.similarity_score, @score]),
-field_scores: @forceUpdate ? @fieldScores : OLD.field_scores,
-is_match: @forceUpdate ? @isMatch : (OLD.is_match || @isMatch),
-updated_at: DATE_NOW(),
-update_count: OLD.update_count + 1
-}
-```
-
-### Benefits of UPSERT Approach
-
-#### 1. **Idempotency**
-- Running the same similarity computation multiple times doesn't create duplicates
-- Safe to re-run processing on failures or data updates
-- Essential for production systems with incremental processing
-
-#### 2. **Score Evolution**
-```javascript
-similarity_score: AVERAGE([OLD.similarity_score, @score])
-```
-- New similarity scores are averaged with existing ones
-- Improves accuracy over time as algorithms are refined
-- Provides confidence through multiple computations
-
-#### 3. **Robust Pipeline**
-- **Partial failures** don't require complete restart
-- **Incremental updates** when new records arrive
-- **A/B testing** of different similarity algorithms
-- **Historical tracking** with update counts and timestamps
-
-#### 4. **Metadata Preservation**
-- Tracks which algorithm generated the score
-- Maintains field-level similarity details
-- Records creation and update timestamps
-- Counts how many times each edge has been updated
+An edge holds `_from`, `_to`, `similarity` and the run's metadata. Scores are
+replaced, never averaged: an average of two algorithms' scores would mean neither.
 
 ## Weakly Connected Components (WCC) Clustering
 
 ### The Algorithm
 
-```javascript
-GRAPH_WEAKLY_CONNECTED_COMPONENTS(
-@@edgeCollection,
-{
-weightAttribute: "similarity_score",
-threshold: @minSimilarity
-}
-)
-```
+A weakly connected component is a set of records joined, directly or through others,
+by similarity edges. `WCCClusteringService` finds them, with a choice of backend:
+
+- `python_union_find`, `python_sparse` and `python_dfs` fetch the edges and work in Python
+- `aql_graph` traverses the graph inside ArangoDB
+- `gae_wcc` uses the Graph Analytics Engine
+
+All give the same clusters. The threshold is applied earlier: only pairs that score
+at or above it become edges. See
+[Clustering Backend Selection](../guides/PERFORMANCE_GUIDE.md#clustering-backend-selection).
 
 ### Real-World Example
 
@@ -136,93 +89,27 @@ With threshold 0.7, WCC creates:
 - **Dense clusters**: Everyone connected to everyone 
 - **Bridge connections**: Records that link separate groups
 
-#### 3. **Natural Community Detection**
-- Finds **meaningful groups** not just pairwise matches
-- Handles **different similarity patterns** (some records might be "bridges")
-- Discovers **hierarchical relationships** automatically
+### The Weakness: One Wrong Edge
 
-### Quality Validation
+Transitive closure also spreads mistakes. A single false match between two otherwise
+separate groups merges them into one cluster. So each stored cluster carries signals
+that show how well it holds together:
 
-The system validates each cluster with multiple metrics:
+| Field | Meaning |
+|-------|---------|
+| `size`, `edge_count` | Records and edges in the cluster |
+| `average_similarity`, `min_similarity`, `max_similarity` | Scores of its edges |
+| `density` | Edges present, divided by edges possible |
+| `quality_score` | 0.4 × density + 0.6 × average similarity |
 
-```javascript
-{
-cluster_id: "cluster_abc123",
-member_ids: [vertex_ids],
-cluster_size: 4,
-edge_count: 5,
-average_similarity: 0.82,
-min_similarity: 0.71,
-max_similarity: 0.95,
-density: 0.83, // How interconnected the cluster is
-quality_score: 0.89
-}
-```
+`arango-er repair-clusters` flags clusters with low coherence, and can split those
+held together by a single bridge.
 
-**Quality Metrics:**
-- **Density**: `edge_count / (cluster_size * (cluster_size - 1) / 2)`
-- **Size limits**: Prevents massive clusters (likely false positives)
-- **Score coherence**: Ensures similar records are grouped together
-- **Range validation**: Checks similarity score consistency
-
-## Implementation Architecture
-
-### Data Flow
+## Data Flow
 
 ```
-Similarity Scores -> UPSERT Edges -> WCC Clustering -> Quality Validation -> Entity Clusters
-| | | | |
-Fellegi-Sunter Graph Building Community Coherence Final Clusters
-Framework (idempotent) Detection Checking + Metadata
+Candidate pairs -> Scores -> Edges at or above the threshold -> WCC -> Clusters with quality signals
 ```
-
-### Performance Optimizations
-
-1. **Database-Native Processing**: All operations within ArangoDB
-2. **Efficient Graph Algorithms**: Native WCC implementation
-3. **Batch Operations**: Process thousands of edges efficiently
-4. **Incremental Updates**: Only process new/changed relationships
-5. **Quality Thresholds**: Filter out low-quality clusters early
-
-### Configuration Parameters
-
-From our centralized configuration:
-
-```javascript
-// Clustering parameters
-MAX_CLUSTER_SIZE: 100, // Prevent runaway clusters
-MIN_CLUSTER_SIZE: 2, // At least a pair
-CLUSTER_DENSITY_THRESHOLD: 0.3, // Minimum interconnectedness
-QUALITY_SCORE_THRESHOLD: 0.6, // Overall quality threshold
-
-// Graph building
-MAX_SCORED_PAIRS_BATCH: 10000, // Batch processing limit
-UPPER_THRESHOLD: 2.0, // Fellegi-Sunter upper bound
-LOWER_THRESHOLD: -1.0, // Fellegi-Sunter lower bound
-```
-
-## Advantages Over Traditional Approaches
-
-### 1. **Mathematical Rigor**
-- Based on established graph theory algorithms
-- Proven scalability and performance characteristics
-- Well-understood complexity: O(V + E) for WCC
-
-### 2. **Handles Complex Cases**
-- **Ambiguous matches**: Records that could belong to multiple entities
-- **Partial information**: Missing fields don't break clustering
-- **Data quality issues**: Robust to inconsistent similarity scores
-
-### 3. **Production Ready**
-- **Incremental processing**: Add new records without full recomputation
-- **Fault tolerance**: UPSERT ensures recovery from failures
-- **Monitoring**: Rich metadata for observability
-- **Tunable**: Many parameters for different data quality scenarios
-
-### 4. **Scalability**
-- **Native database operations**: Leverages ArangoDB's optimizations
-- **Parallel processing**: Graph algorithms can be parallelized
-- **Memory efficient**: Streaming results for large datasets
 
 ## Use Cases and Examples
 
@@ -250,4 +137,5 @@ Company C: "ABC Co., Tax ID: 12-3456789"
 ```
 -> WCC handles name variations and incomplete data
 
-This graph-based approach with UPSERT edge creation and WCC clustering provides a robust, scalable foundation for production entity resolution systems that can handle the complexity and ambiguity of real-world data.
+WCC is only as good as the edges it is given. The [benchmarks](../BENCHMARKS.md)
+measure the matching that produces them.

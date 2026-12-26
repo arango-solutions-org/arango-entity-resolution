@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The documentation was checked against the code and corrected. The changes most
+  likely to matter to a reader:
+  - The pipeline's `embedding:` section starts and health-checks a runtime. It does
+    not write embeddings, which the README and guides implied; Platform Setup now
+    shows how to generate them.
+  - `runtime: onnxruntime` needs `onnx_model_path`. The examples omitted it, and
+    used the runtime name `onnx`, which is rejected.
+  - The Custom Collections and v3 migration guides are rewritten. They described a
+    Foxx service, a `SetupService` and arguments that do not exist.
+  - `config/er_config.example.yaml` no longer sets sections nothing reads, or the
+    deprecated `arangosearch` strategy.
+  - Speed, memory and model-compatibility figures without a recorded measurement
+    are gone. CoreML is no longer described as faster than the CPU: it was slower in
+    our own development runs.
+  - Plans and reports from earlier versions open with a "Historical document" note.
+- `tests/test_docs_conformance.py` now checks every current document, not only the
+  README: Python examples against the real signatures, `arango-er` commands, YAML
+  through the config loader, file paths, and the API reference's command and tool
+  tables against the registries.
+
+### Fixed
+
+- `docs/validation/validate_metrics.py` imported a package that no longer exists, so
+  the enrichment results could not be reproduced. It runs again and gives the
+  published numbers.
+- `arango-er embedding-benchmark` failed on every run, because it passed arguments
+  `EmbeddingService` does not take. It works, and its timing leaves out loading the
+  model.
+- `arango-er address-resolve` failed on every run, and so did address resolution with
+  clustering from Python or a pipeline config. Both work, and `AddressERPipeline`
+  reports the clusters and pairs it found instead of none.
+- Address matching deleted lower-case letters from street names, so `100 Main
+  Street` and `100 Maple Square` in the same city and postal code were merged.
+  **Results change for mixed-case data:** run address resolution again. Upper-case
+  data gives the same results as before.
+- `EmbeddingService` no longer needs database credentials to compute embeddings. It
+  opens the configured database when embeddings are read or stored.
+
 ## [3.15.10] - 2026-12-26
 
 Works with `column-fingerprints` 0.6.

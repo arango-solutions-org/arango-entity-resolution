@@ -1,5 +1,8 @@
 # Customer Migration Guide: dnb_er Project
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the version 3 Migration Guide](MIGRATION_GUIDE_V3.md).
+
 **Date:** December 2, 2025 
 **Library Version:** v2.x (with v3.0 integrated) 
 **Target Project:** `dnb_er` (D&B Entity Resolution PoC)

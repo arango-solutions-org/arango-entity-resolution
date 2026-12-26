@@ -4,18 +4,21 @@ This document explains how to configure ArangoDB for vector-based entity resolut
 
 ## Overview
 
-Vector search enables semantic similarity matching by comparing embedding vectors of database records. This is implemented as **Tier 3 (vector blocking)** that complements exact (Tier 1) and fuzzy text (Tier 2) blocking.
+Vector search enables semantic similarity matching by comparing embedding vectors of database records. It complements exact and fuzzy-text blocking.
 
 ## Prerequisites
 
-1. **Python Packages**: Install sentence-transformers and torch
+1. **The `[ml]` extra**, which installs sentence-transformers and torch:
    ```bash
-   pip install sentence-transformers>=2.2.0 torch>=2.0.0
+   pip install "arango-entity-resolution[ml]"
    ```
 
-2. **ArangoDB Version**: 3.9+ (3.10+ recommended for optimal performance)
+2. **ArangoDB 3.12 or later**, with a native vector index on the embedding field.
+   There is no brute-force fallback: without the index, vector blocking raises an
+   error.
 
-3. **Embeddings**: Records must have pre-computed embeddings stored in a field (default: `embedding_vector`)
+3. **Embeddings** already stored on the records (default field: `embedding_vector`).
+   The pipeline does not generate them; Step 1 does.
 
 ## Quick Start
 
@@ -29,7 +32,7 @@ from entity_resolution.services.embedding_service import EmbeddingService
 # Initialize the service
 embedding_service = EmbeddingService(
     model_name='all-MiniLM-L6-v2',  # Fast, 384-dim embeddings
-    device='cpu'  # or 'cuda' for GPU
+    device='auto'  # CUDA, then MPS, then CPU
 )
 
 # Generate embeddings for all documents
@@ -53,7 +56,8 @@ strategy = VectorBlockingStrategy(
     db=db,
     collection='customers',
     similarity_threshold=0.7,  # Minimum cosine similarity (0-1)
-    limit_per_entity=20        # Max candidates per record
+    limit_per_entity=20,       # Max candidates per record
+    create_vector_index=True   # Create the vector index if it is missing
 )
 
 # Generate candidate pairs
@@ -101,11 +105,7 @@ raise it if you see too many false positives, lower it if true duplicates are
 being missed. The `merge_entities` / review tooling helps inspect borderline
 pairs while tuning.
 
-> **Note:** Vector blocking requires ArangoDB 3.12+ with a native vector index
-> (`APPROX_NEAR_COSINE`). Create it with
-> `VectorBlockingStrategy(..., create_vector_index=True)` or
-> `strategy.ensure_vector_index()`. There is no brute-force fallback on older
-> versions.
+You can also create the index yourself with `strategy.ensure_vector_index()`.
 
 ## Configuration Options
 
@@ -191,12 +191,9 @@ For 1 million documents:
 
 ### Generation Time
 
-Embedding generation is a one-time cost:
-
-- **CPU**: ~100-500 docs/second
-- **GPU**: ~1000-5000 docs/second
-
-Use batch processing for large collections:
+Embeddings are generated once. `arango-er embedding-benchmark` measures the speed on
+your records and hardware. `batch_size` sets how many documents are read and written
+at a time:
 
 ```python
 stats = embedding_service.ensure_embeddings_exist(
@@ -211,37 +208,13 @@ stats = embedding_service.ensure_embeddings_exist(
 Vector similarity queries scale with:
 - Number of documents
 - Embedding dimensionality
-- Similarity threshold (lower = more comparisons)
+- `limit_per_entity` (neighbours fetched per record)
 
 **Optimization tips**:
 1. Use `blocking_field` to reduce search space
 2. Choose appropriate `limit_per_entity`
 3. Use 384-dim embeddings unless accuracy critical
 4. Apply filters to reduce document count
-
-## Advanced: ArangoSearch Optimization (Future)
-
-For ArangoDB 3.10+, you can use ArangoSearch views for faster vector similarity:
-
-```javascript
-// Create an ArangoSearch view for vector search
-db._createView('customers_vector_view', 'arangosearch', {
-  links: {
-    customers: {
-      fields: {
-        embedding_vector: {
-          analyzers: ['identity'],
-          type: 'array',
-          dimensions: 384,
-          similarity: 'cosine'
-        }
-      }
-    }
-  }
-});
-```
-
-**Note**: The current `VectorBlockingStrategy` implementation uses a compatibility approach that works across all ArangoDB versions. ArangoSearch optimization is planned for a future release.
 
 ## Troubleshooting
 
@@ -298,14 +271,15 @@ from entity_resolution.strategies import (
 tier1 = CollectBlockingStrategy(
     db=db,
     collection='customers',
-    blocking_keys=['phone', 'email']
+    blocking_fields=['phone', 'email']
 )
 
 # Tier 2: Fuzzy text matching (moderate speed, good precision)
 tier2 = BM25BlockingStrategy(
     db=db,
     collection='customers',
-    search_fields=['name', 'company']
+    search_view='customers_search',   # an existing ArangoSearch view
+    search_field='name'
 )
 
 # Tier 3: Semantic similarity (slower, high recall)
@@ -315,13 +289,10 @@ tier3 = VectorBlockingStrategy(
     similarity_threshold=0.75
 )
 
-# Combine all tiers
-all_pairs = tier1.generate_candidates()
-all_pairs.extend(tier2.generate_candidates())
-all_pairs.extend(tier3.generate_candidates())
+# Run all three and remove duplicate pairs
+from entity_resolution import MultiStrategyOrchestrator
 
-# Remove duplicates
-unique_pairs = {(p['doc1_key'], p['doc2_key']): p for p in all_pairs}.values()
+pairs = MultiStrategyOrchestrator([tier1, tier2, tier3], merge_mode='union').run()
 ```
 
 ## See Also
@@ -330,14 +301,13 @@ unique_pairs = {(p['doc1_key'], p['doc2_key']): p for p in all_pairs}.values()
 - **[API Reference](../docs/api/API_REFERENCE.md#embedding-service)** - Complete API documentation for EmbeddingService and VectorBlockingStrategy
 - **[CHANGELOG](../CHANGELOG.md)** - Version history and feature updates
 - **[Working Example](../examples/vector_blocking_example.py)** - End-to-end demonstration
-- **[Code Quality Review](../docs/development/vector-search-code-quality-review.md)** - Security and quality audit
 
 ### Research
 - **[Ebraheem et al. (2018)](../research/papers/embeddings/2018_Ebraheem_DistributedEntityMatching_notes.md)** - Detailed research notes on tuple embeddings
 
 ### External Resources
 - **[sentence-transformers](https://www.sbert.net/)** - Pre-trained model library
-- **[ArangoDB Documentation](https://www.arangodb.com/docs/stable/)** - Database documentation
+- **[ArangoDB Documentation](https://docs.arangodb.com/stable/)** - Database documentation
 
 ## Support
 

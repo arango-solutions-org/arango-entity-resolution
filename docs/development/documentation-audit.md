@@ -1,5 +1,8 @@
 # Documentation Audit - Pre-Commit Assessment
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the documentation index](../README.md).
+
 **Date:** December 2, 2025 
 **Scope:** All documentation for v2.x enhancements 
 **Status:** **COMPLETE AND ACCURATE**

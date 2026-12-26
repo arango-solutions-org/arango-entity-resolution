@@ -85,7 +85,9 @@ that holds data you care about.
   [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
 
 [AGENTS.md](AGENTS.md) holds the full engineering rules, including the size
-limits and how known defects are pinned. [docs/PRD.md](docs/PRD.md) states what
+limits. A known defect is pinned with `@pytest.mark.xfail(strict=True)` and a
+reason, so that fixing it fails the suite until the pin is removed.
+[docs/PRD.md](docs/PRD.md) states what
 the library must do. A change of behaviour should trace to it.
 
 ## Licence

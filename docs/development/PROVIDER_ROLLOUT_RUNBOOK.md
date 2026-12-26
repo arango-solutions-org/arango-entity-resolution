@@ -1,7 +1,5 @@
 # Provider Rollout Runbook
 
-**Version:** 3.5.1 | **Last Updated:** March 30, 2026
-
 This runbook covers the operational procedures for rolling out, monitoring, and
 rolling back ONNX Runtime provider changes in the arango-entity-resolution system.
 
@@ -78,30 +76,37 @@ arango-er runtime-quality-baseline \
   --output-dir artifacts/quality
 ```
 
-### Step 2: Per-Model Feature Flag Approach
+### Step 2: Promote One Configuration at a Time
 
-Roll out the provider change incrementally using per-model configuration:
+A configuration file holds one `embedding` section, with one model and one provider.
+There is no per-model override, so to roll out by model keep a configuration file per
+model and promote them separately:
 
 ```yaml
-# Promote one model at a time
+# minilm.yaml: promoted
 entity_resolution:
   embedding:
+    model_name: all-MiniLM-L6-v2
     runtime: onnxruntime
-    provider: auto               # or explicit provider name
-    models:
-      all-MiniLM-L6-v2:
-        provider: coreml         # promoted model
-      all-mpnet-base-v2:
-        provider: cpu            # not yet promoted -- stays on CPU
+    onnx_model_path: ./models/all-MiniLM-L6-v2/model.onnx
+    provider: coreml
 ```
 
-This allows per-model rollback without affecting other models.
+```yaml
+# mpnet.yaml: not yet promoted, stays on CPU
+entity_resolution:
+  embedding:
+    model_name: all-mpnet-base-v2
+    runtime: onnxruntime
+    onnx_model_path: ./models/all-mpnet-base-v2/model.onnx
+    provider: cpu
+```
 
 ### Step 3: Choose `provider: auto` vs Explicit Provider
 
 | Approach | When to use |
 |----------|-------------|
-| `provider: auto` | Default for most deployments. The backend selects the best available provider per platform. Safest option because it falls back gracefully. |
+| `provider: auto` | Selects the best provider ONNX Runtime lists on each platform (the configured default is `cpu`). |
 | Explicit (`provider: coreml`, `provider: cuda`, etc.) | Use when you need deterministic provider selection, such as benchmarking or when `auto` selects an unwanted provider. |
 
 In CI, prefer explicit providers for reproducibility. In production, prefer
@@ -230,6 +235,7 @@ explicitly in the pipeline config:
 entity_resolution:
   embedding:
     runtime: onnxruntime
+    onnx_model_path: ./models/all-MiniLM-L6-v2/model.onnx
     provider: cpu        # forces CPU, bypasses auto-detection
 ```
 
@@ -248,20 +254,8 @@ restart is required after config change.
 
 ### Per-Model Rollback
 
-If only one model is affected, roll back that model's provider while keeping
-others on the accelerator:
-
-```yaml
-entity_resolution:
-  embedding:
-    runtime: onnxruntime
-    provider: auto
-    models:
-      all-MiniLM-L6-v2:
-        provider: cpu            # rolled back to CPU
-      all-mpnet-base-v2:
-        provider: auto           # still using accelerator
-```
+If only one model is affected, set `provider: cpu` in that model's configuration file
+and leave the others as they are.
 
 ### Global Rollback
 

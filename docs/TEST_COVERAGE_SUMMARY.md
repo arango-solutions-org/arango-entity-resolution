@@ -1,5 +1,8 @@
 # Test Coverage Summary
 
+> **Historical document** from November 2025, kept for reference and not updated.
+> For the current state, see [the Testing Guide](TESTING.md) and [the Project Health Scorecard](PROJECT_HEALTH_SCORECARD.md).
+
 **Date**: November 17, 2025 
 **Overall Coverage**: ~80% (Estimated, after adding critical tests)
 

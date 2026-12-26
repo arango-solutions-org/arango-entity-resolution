@@ -1,4 +1,4 @@
-# API Reference - v3.5.1
+# API Reference
 
 Current reference for the shipped public surface of `arango-entity-resolution`.
 
@@ -9,9 +9,7 @@ This document focuses on the interfaces users are most likely to touch directly:
 - configuration-driven pipelines
 - core Python services
 
-For deeper historical notes, see `VERSION_HISTORY.md` and older planning documents in `docs/`.
-
-**Last Updated:** March 30, 2026
+For what changed in each release, see the [CHANGELOG](../../CHANGELOG.md).
 
 ---
 
@@ -19,9 +17,13 @@ For deeper historical notes, see `VERSION_HISTORY.md` and older planning documen
 
 ```bash
 pip install arango-entity-resolution
-pip install "arango-entity-resolution[mcp]"
-pip install "arango-entity-resolution[llm]"
-pip install "arango-entity-resolution[ml]"
+pip install "arango-entity-resolution[mcp]"          # MCP server
+pip install "arango-entity-resolution[llm]"          # LLM match verification
+pip install "arango-entity-resolution[ml]"           # embeddings (sentence-transformers, torch)
+pip install "arango-entity-resolution[ui]"           # steward Workbench
+pip install "arango-entity-resolution[onnx]"         # run an exported ONNX model
+pip install "arango-entity-resolution[onnx-export]"  # export a model to ONNX
+pip install "arango-entity-resolution[sparse]"       # scipy clustering backend
 ```
 
 ## Entry Points
@@ -35,6 +37,46 @@ pip install "arango-entity-resolution[ml]"
 ---
 
 ## CLI Reference
+
+`arango-er <command> --help` is the authoritative list of a command's options.
+Commands that connect to ArangoDB take `--database`, `--host`, `--port`,
+`--username` and `--password`, and otherwise read the
+[environment](#connection-environment-variables).
+
+| Command | Purpose |
+|---------|---------|
+| `run` | Run a pipeline from a YAML or JSON configuration file |
+| `status` | Show document, edge and cluster counts for a collection |
+| `clusters` | List stored clusters and their quality signals |
+| `export` | Export clusters and statistics to JSON and CSV |
+| `watch` | Resolve new and updated records into clusters incrementally |
+| `repair-clusters` | Flag low-coherence clusters and split bridge-joined ones |
+| `migrate` | Apply pending schema migrations, or show them with `--status` |
+| `profile` | Profile a collection's fields; `--emit-config` suggests a similarity config |
+| `estimate` | Estimate Fellegi-Sunter parameters by EM and store them |
+| `canonicalize` | Canonicalize addresses in a file before loading it |
+| `address-resolve` | Run the address resolution pipeline |
+| `benchmark` | Compare exact and BM25 blocking against ground truth |
+| `demo` | Resolve fictional company records and open the Workbench |
+| `ui` | Start the steward Workbench |
+| `embedding-benchmark` | Measure embedding generation speed |
+| `onnx-export` | Export a sentence-transformers model to ONNX |
+| `runtime-health` | Show embedding runtime and provider diagnostics |
+| `runtime-health-export` | Write those diagnostics to a timestamped JSON file |
+| `runtime-health-benchmark` | Benchmark repeated health checks |
+| `runtime-health-baseline` | Store a runtime health baseline |
+| `runtime-health-compare` | Compare runtime health with a stored baseline |
+| `runtime-health-gate` | Run the health and quality checks as a CI gate |
+| `runtime-quality-corpus-init` | Create a scaffold corpus for quality checks |
+| `runtime-quality-benchmark` | Measure embedding quality on a corpus |
+| `runtime-quality-baseline` | Store baseline quality metrics |
+| `runtime-quality-compare` | Compare quality metrics with a baseline |
+| `runtime-quality-policy-validate` | Validate a quality policy file |
+| `runtime-activation-summary` | Summarise runtime matrix artifacts |
+
+The `runtime-*` commands are described in the
+[Runtime Health CI Runbook](../development/RUNTIME_HEALTH_CI_RUNBOOK.md). The most
+used commands follow.
 
 ### `arango-er run`
 
@@ -126,20 +168,48 @@ arango-er-mcp --transport sse --port 8080
 
 ### Tools
 
-- `list_collections`
-- `find_duplicates`
-- `pipeline_status`
-- `resolve_entity`
-- `explain_match`
-- `get_clusters`
-- `merge_entities`
+| Tool | Purpose |
+|------|---------|
+| `list_collections` | List document and edge collections with counts |
+| `find_duplicates` | Run blocking, similarity and clustering on a collection |
+| `pipeline_status` | Document, edge and cluster counts for a collection |
+| `resolve_entity` | Find existing records that match a given record (read-only) |
+| `resolve_entity_cross_collection` | Link entities across two collections |
+| `resolve_and_commit` | Resolve one record into the graph and re-cluster the affected component (writes) |
+| `explain_match` | Field-by-field explanation of a pair's score |
+| `get_clusters` | Stored clusters with quality metadata |
+| `merge_entities` | Preview a golden record for a set of records |
+| `profile_dataset` | Profile a dataset for the advisor tools |
+| `profile_fields` | Profile fields and optionally emit a similarity config |
+| `recommend_resolution_strategy` | Rank strategy families from a profile and objectives |
+| `recommend_blocking_candidates` | Rank blocking keys from a profile |
+| `evaluate_blocking_plan` | Estimate a blocking plan's pair volume and risks |
+| `estimate_feature_weights` | Estimate field weights and a threshold from labeled pairs |
+| `simulate_pipeline_variants` | Compare several pipeline configurations |
+| `export_recommended_config` | Export a recommendation as YAML or JSON |
+
+Several tools take an `options` object as well as top-level arguments: see the
+[MCP Options Migration Guide](../development/MCP_OPTIONS_MIGRATION_GUIDE.md).
 
 ### Resources
 
 - `arango://collections/{collection}/summary`
 - `arango://clusters/{collection}/{key}`
 
-Use `stdio` for Claude Desktop and local IDE integrations. Use SSE only for clients that support remote HTTP MCP connections.
+Use `stdio` for Claude Desktop and local IDE integrations. Use SSE only for clients that support remote HTTP MCP connections. SSE binds to `127.0.0.1` and refuses any other host without a token: see [SECURITY.md](../../SECURITY.md#web-ui-and-mcp-sse-authentication).
+
+---
+
+## Connection Environment Variables
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `ARANGO_HOST` | `localhost` | |
+| `ARANGO_PORT` | `8529` | |
+| `ARANGO_ENDPOINT` | unset | Full URL. `arango-er` uses it only where `ARANGO_HOST` or `ARANGO_PORT` is unset; the MCP server prefers it to both |
+| `ARANGO_USERNAME` | `root` | |
+| `ARANGO_PASSWORD` | none | `ARANGO_ROOT_PASSWORD` is also accepted; there is no built-in password |
+| `ARANGO_DATABASE` | `entity_resolution` for `arango-er`, `_system` for the MCP server | Set it rather than rely on the default |
 
 ---
 
@@ -157,6 +227,7 @@ from entity_resolution.core.configurable_pipeline import ConfigurableERPipeline
 - `BlockingConfig`
 - `SimilarityConfig`
 - `ClusteringConfig`
+- `EmbeddingConfig`
 - `ActiveLearningConfig`
 - `ERPipelineConfig`
 
@@ -180,7 +251,7 @@ cfg = ERPipelineConfig(
     similarity=SimilarityConfig(
         threshold=0.85,
         field_weights={"name": 0.7, "city": 0.3},
-        transformers={"name": ["company_suffix"], "state": ["state_code"]},
+        transformers={"name": ["company_suffix"]},
     ),
     clustering=ClusteringConfig(store_results=True),
 )
@@ -198,16 +269,22 @@ results = pipeline.run()
 - `CollectBlockingStrategy`
 - `BM25BlockingStrategy`
 - `VectorBlockingStrategy`
+- `LSHBlockingStrategy`
+- `GraphEmbeddingBlockingStrategy` (import from `entity_resolution.strategies`)
 - `HybridBlockingStrategy`
 - `GeographicBlockingStrategy`
 - `GraphTraversalBlockingStrategy`
+- `ShardParallelBlockingStrategy`
+- `MultiStrategyOrchestrator`, which combines several
 
 ### Similarity and Matching
 
 - `WeightedFieldSimilarity`
 - `BatchSimilarityService`
 - `SimilarityEdgeService`
-- `IncrementalResolver`
+- `CrossCollectionMatchingService`
+- `IncrementalResolver` (import from `entity_resolution.core.incremental_resolver`)
+- `SemanticCanonicalHubResolver` (import from `entity_resolution.canonical_hub`)
 
 ### Clustering and Consolidation
 
@@ -226,6 +303,11 @@ results = pipeline.run()
 - `AdaptiveLLMVerifier`
 - `FeedbackStore`
 - `ThresholdOptimizer`
+
+### Embedding Service
+
+- `EmbeddingService`
+- `OnnxRuntimeEmbeddingBackend`
 
 ---
 
@@ -270,6 +352,7 @@ Blocking strategies typically return:
 ## Related Documentation
 
 - [Quick Start Guide](../guides/QUICK_START.md)
+- [Advanced Modules Guide](../guides/ADVANCED_MODULES_GUIDE.md)
 - [Testing Guide](../TESTING.md)
 - [Blocking Benchmarks](../development/BLOCKING_BENCHMARKS.md)
 - [README](../../README.md)

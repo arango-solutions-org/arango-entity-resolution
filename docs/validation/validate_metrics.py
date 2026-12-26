@@ -127,7 +127,7 @@ def enhanced_matching(
     """
     Enhanced: Baseline + IC Enrichment components.
     """
-    from ic_enrichment import (
+    from entity_resolution.enrichments import (
         TypeCompatibilityFilter,
         HierarchicalContextResolver,
         AcronymExpansionHandler

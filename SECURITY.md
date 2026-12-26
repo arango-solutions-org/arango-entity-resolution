@@ -5,7 +5,7 @@
 ### NEVER Commit Passwords
 
 Do NOT put passwords in:
-- `config.json`
+- Pipeline configuration files (YAML or JSON)
 - Source code files
 - Documentation (except examples marked as "development only")
 
@@ -14,8 +14,8 @@ Do NOT put passwords in:
 Set credentials via environment variables:
 
 ```bash
-# Required
-export ARANGO_ROOT_PASSWORD=your_secure_password
+# Required (ARANGO_ROOT_PASSWORD is accepted as an alias)
+export ARANGO_PASSWORD=your_secure_password
 
 # Optional overrides
 export ARANGO_HOST=localhost
@@ -24,17 +24,17 @@ export ARANGO_USERNAME=root
 export ARANGO_DATABASE=entity_resolution
 ```
 
-### Configuration Files
+### Local `.env` File
 
-Use `config.example.json` as a template:
+`.env` is in `.gitignore`. Copy the template, set a real password, and load it into
+your shell:
 
 ```bash
-# Copy example config
-cp config.example.json config.json
-
-# Edit config.json (already in .gitignore)
-# Leave password empty - it will be read from environment
+cp env.example .env
+set -a && source .env && set +a
 ```
+
+Pipeline configuration files hold no connection settings, so they need no password.
 
 ### Development/Testing Only
 
@@ -47,7 +47,7 @@ For local development you provide the password explicitly. The optional
 warning to make local-development mode obvious:
 
 ```bash
-export ARANGO_ROOT_PASSWORD=your_local_dev_password   # required
+export ARANGO_PASSWORD=your_local_dev_password         # required
 export USE_DEFAULT_PASSWORD=true                       # optional: warns that this is local-dev mode
 ```
 
@@ -78,6 +78,10 @@ control in the application header. The SPA keeps it in tab-scoped
 `sessionStorage`, sends it as a bearer credential for API requests, and adds it
 to pipeline WebSocket connections.
 
+With one shared token, every steward is the same person to the audit trail. Set
+`ER_UI_REVIEWERS` to give each reviewer a token of their own, as comma-separated
+`token=Name` pairs; their name is then recorded on their decisions.
+
 ---
 
 ## Production Deployment
@@ -92,7 +96,7 @@ import boto3
 
 client = boto3.client('secretsmanager')
 secret = client.get_secret_value(SecretId='arangodb/password')
-os.environ['ARANGO_ROOT_PASSWORD'] = secret['SecretString']
+os.environ['ARANGO_PASSWORD'] = secret['SecretString']
 ```
 
 **HashiCorp Vault:**
@@ -101,7 +105,7 @@ import hvac
 
 client = hvac.Client(url='https://vault.example.com')
 secret = client.secrets.kv.v2.read_secret_version(path='arangodb/password')
-os.environ['ARANGO_ROOT_PASSWORD'] = secret['data']['data']['password']
+os.environ['ARANGO_PASSWORD'] = secret['data']['data']['password']
 ```
 
 **Kubernetes Secrets:**
@@ -168,7 +172,7 @@ users.grantDatabase('er_service_user', 'entity_resolution', 'rw');
 Before deployment, verify:
 
 - [ ] No passwords in source code
-- [ ] No passwords in config files (config.json in .gitignore)
+- [ ] No passwords in config files (`.env` stays in .gitignore)
 - [ ] Environment variables set correctly
 - [ ] Using secrets management in production
 - [ ] TLS/SSL enabled
@@ -214,6 +218,6 @@ This system handles potentially sensitive data. Ensure compliance with:
 
 ---
 
-**Last Updated:** 2025-01-04  
+**Last Updated:** 2026-12-26  
 **Review Frequency:** Quarterly
 

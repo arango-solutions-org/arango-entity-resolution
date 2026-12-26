@@ -1,5 +1,8 @@
 # Entity Resolution Advisor MCP Spec (Neutral)
 
+> **Historical document** from March 2026, kept for reference and not updated.
+> For the current state, see [the API Reference, which lists the tools as they shipped](../api/API_REFERENCE.md).
+
 Status: Draft  
 Audience: Client applications integrating general-purpose entity resolution planning and analysis  
 Namespace: `entity_resolution_advisor.*`

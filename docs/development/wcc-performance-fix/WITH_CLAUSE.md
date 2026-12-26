@@ -1,5 +1,8 @@
 # WCC Clustering Service - Missing WITH Clause Fix
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the Performance Guide](../../guides/PERFORMANCE_GUIDE.md).
+
 ## Issue
 The WCC clustering service was generating AQL graph traversal queries without the required `WITH` clause. This caused errors when ArangoDB attempted to traverse collections that weren't explicitly declared.
 

@@ -1,5 +1,8 @@
 # Documentation Quality Review - Vector Search
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the documentation index](../README.md).
+
 **Date**: 2025-12-09 
 **Scope**: Phase 2 Vector Search Documentation
 

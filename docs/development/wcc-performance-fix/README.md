@@ -1,5 +1,8 @@
 # WCC Performance Fix Documentation
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the Performance Guide](../../guides/PERFORMANCE_GUIDE.md).
+
 This directory contains all documentation related to the critical WCC (Weakly Connected Components) performance fix implemented in December 2025.
 
 ## Overview

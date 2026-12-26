@@ -1,5 +1,8 @@
 # Post-Merge Test Results
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the Testing Guide](../TESTING.md).
+
 **Date:** December 2, 2025 
 **Context:** Testing after merging v2.x enhancements with v3.0 release 
 **Status:** **ALL TESTS PASS**

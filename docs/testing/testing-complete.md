@@ -1,5 +1,8 @@
 # Testing Complete - All Tests Passed!
 
+> **Historical document** from December 2025, kept for reference and not updated.
+> For the current state, see [the Testing Guide](../TESTING.md).
+
 **Date:** December 2, 2025 
 **Status:** **100% SUCCESS**
 

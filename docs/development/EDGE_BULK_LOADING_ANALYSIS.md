@@ -1,5 +1,8 @@
 # Edge Bulk Loading Analysis - AddressERService
 
+> **Historical document** from January 2026, kept for reference and not updated.
+> For the current state, see [the Performance Guide](../guides/PERFORMANCE_GUIDE.md).
+
 **Date**: January 3, 2025 
 **Issue**: Performance bottleneck when creating millions of edges 
 **Context**: `dnb_er` project creating ~4M edges from 285K blocks
