@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import click
 import json
+import os
 import sys
 from typing import Any, Callable, Dict
 
@@ -707,8 +708,7 @@ def ui(database, host, port, username, password, serve_port, serve_host, auto_op
     import os as _os_auth
     auth_token = (auth_token or _os_auth.getenv("ER_UI_AUTH_TOKEN") or "").strip() or None
 
-    loopback_hosts = {"127.0.0.1", "localhost", "::1", "::ffff:127.0.0.1"}
-    is_public_bind = serve_host not in loopback_hosts
+    is_public_bind = serve_host not in _LOOPBACK_BINDS
     if is_public_bind and not auth_token:
         if not insecure:
             click.echo(
@@ -767,6 +767,15 @@ def ui(database, host, port, username, password, serve_port, serve_host, auto_op
     )
 
 
+#: Addresses only this machine can reach.
+_LOOPBACK_BINDS = frozenset({"127.0.0.1", "localhost", "::1", "::ffff:127.0.0.1"})
+
+
+def _env_list(name: str) -> list[str]:
+    """A comma-separated environment variable, as a list."""
+    return [item.strip() for item in os.getenv(name, "").split(",") if item.strip()]
+
+
 def _serve_ui(
     db: Any,
     conn_params: Dict[str, Any],
@@ -800,6 +809,12 @@ def _serve_ui(
     reviewers = parse_reviewers(_os.getenv("ER_UI_REVIEWERS"))
 
     allowed_origins = ["http://localhost:5173"] if dev else None
+    # A token already keeps other pages out, since they cannot send it, and
+    # --insecure on a public address accepts any caller by choice.
+    allowed_hosts = None
+    if not auth_token and serve_host in _LOOPBACK_BINDS:
+        from entity_resolution.ui.hosts import LOOPBACK_HOSTS
+        allowed_hosts = [*LOOPBACK_HOSTS, *_env_list("ER_UI_ALLOWED_HOSTS")]
     app = create_app(
         db,
         readonly=readonly,
@@ -810,6 +825,9 @@ def _serve_ui(
         reviewers=reviewers,
         rate_limit=rate_limit,
         default_collection=default_collection,
+        allowed_hosts=allowed_hosts,
+        llm_base_urls=_env_list("ER_UI_LLM_BASE_URLS"),
+        llm_api_key_envs=_env_list("ER_UI_LLM_API_KEY_ENVS"),
     )
 
     if auto_open:
