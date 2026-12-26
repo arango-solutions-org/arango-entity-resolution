@@ -40,8 +40,12 @@ def run_get_clusters(
     client = ArangoClient(hosts=get_arango_hosts(host, port))
     db = client.db(database, username=username, password=password)
 
-    # Try stored cluster collections in order of convention
-    for cluster_coll_name in (f"{collection}_clusters", "entity_clusters"):
+    # Try stored cluster collections in order of convention. The second is the
+    # pipeline's default for every collection, so only the clusters whose members
+    # are this collection's records count: without that check, asking about a
+    # collection never resolved returned another collection's clusters.
+    prefix = f"{collection}/"
+    for cluster_coll_name, shared in ((f"{collection}_clusters", False), ("entity_clusters", True)):
         if not db.has_collection(cluster_coll_name):
             continue
         try:
@@ -49,6 +53,7 @@ def run_get_clusters(
                 """
                 FOR c IN @@coll
                     FILTER LENGTH(c.members) >= @min_size
+                    FILTER !@shared OR STARTS_WITH(FIRST(c.members), @prefix)
                     SORT LENGTH(c.members) DESC
                     LIMIT @limit
                     RETURN {
@@ -64,7 +69,10 @@ def run_get_clusters(
                         quality_score: c.quality_score
                     }
                 """,
-                bind_vars={"@coll": cluster_coll_name, "min_size": min_size, "limit": limit},
+                bind_vars={
+                    "@coll": cluster_coll_name, "min_size": min_size, "limit": limit,
+                    "shared": shared, "prefix": prefix,
+                },
             )
             results = list(cursor)
             if results:

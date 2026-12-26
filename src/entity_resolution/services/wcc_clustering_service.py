@@ -14,7 +14,13 @@ from datetime import datetime
 import logging
 
 from ..utils.graph_utils import format_vertex_id, extract_key_from_vertex_id
-from ..utils.scope import active_edges_query, cluster_key_for, record_in_scope_conditions, validate_scope
+from ..utils.scope import (
+    active_edges_query,
+    cluster_key_for,
+    own_id_prefixes,
+    record_in_scope_conditions,
+    validate_scope,
+)
 from ..utils.validation import validate_collection_name
 
 
@@ -305,7 +311,8 @@ class WCCClusteringService:
         checks_performed.append("no_overlapping_clusters")
         entity_to_cluster = {}
         
-        for cluster_doc in self.cluster_collection:
+        cluster_docs = [c for c in self.cluster_collection if self._is_own_cluster(c)]
+        for cluster_doc in cluster_docs:
             cluster_id = cluster_doc.get('cluster_id')
             members = cluster_doc.get('member_keys', [])
             
@@ -321,7 +328,7 @@ class WCCClusteringService:
         
         # Check 2: Minimum size requirement
         checks_performed.append("min_size_requirement")
-        for cluster_doc in self.cluster_collection:
+        for cluster_doc in cluster_docs:
             size = cluster_doc.get('size', 0)
             if size < self.min_cluster_size:
                 issues.append({
@@ -340,7 +347,7 @@ class WCCClusteringService:
                 "max_cluster_size",
                 None,
             ) or 100
-        for cluster_doc in self.cluster_collection:
+        for cluster_doc in cluster_docs:
             size = cluster_doc.get('size', 0)
             if size > size_limit:
                 issues.append({
@@ -357,7 +364,16 @@ class WCCClusteringService:
 
         # Check 4: Sample edge validation (check some edges are respected)
         checks_performed.append("sample_edges_validated")
-        edges_sample = list(self.edge_collection.all(limit=100))
+        # Only edges clustering follows can be disrespected: one a reviewer
+        # rejected, or another collection's, is meant to cross clusters.
+        edge_bind: Dict[str, Any] = {}
+        edges_sample = list(self.db.aql.execute(
+            active_edges_query(
+                self.edge_collection_name, self.vertex_collection, self.scope, edge_bind,
+                tail="LIMIT 100 RETURN {_from: e._from, _to: e._to}",
+            ),
+            bind_vars=edge_bind,
+        ))
         edges_checked = 0
         
         for edge in edges_sample:
@@ -386,6 +402,13 @@ class WCCClusteringService:
             'edges_checked': edges_checked
         }
     
+    def _is_own_cluster(self, cluster_doc: Dict[str, Any]) -> bool:
+        """Whether a stored cluster holds this service's records, not another collection's."""
+        members = cluster_doc.get("members") or []
+        if not self.vertex_collection or not members:
+            return True
+        return str(members[0]).startswith(tuple(own_id_prefixes(self.vertex_collection)))
+
     def _get_backend(self):
         """Instantiate the selected clustering backend."""
         from .clustering_backends.python_dfs import PythonDFSBackend
@@ -468,7 +491,14 @@ class WCCClusteringService:
         )
 
     def _remove_existing_clusters(self) -> None:
-        """Clear the clusters this run replaces: all of them, or one scope's.
+        """Clear the clusters this run replaces: this collection's, or one scope's.
+
+        The cluster collection may be shared (the pipeline's default is one name
+        for every collection). Truncating it deleted the clusters of every other
+        collection resolved in the same database. Clusters are recognised by
+        their first member; ones with no members, or with the ``vertices/``
+        placeholder written when no collection was given, belong to nobody else
+        and go too.
 
         A scoped run removes the clusters stamped with its scope, and unstamped
         ones whose first member is a record in it, which is what a steward's
@@ -477,7 +507,18 @@ class WCCClusteringService:
         collection unusable.
         """
         if not self.scope:
-            self.cluster_collection.truncate()
+            if not self.vertex_collection:
+                self.cluster_collection.truncate()
+                return
+            self.db.aql.execute(
+                "FOR c IN @@clusters LET first = FIRST(c.members || []) "
+                "FILTER first == null OR STARTS_WITH(first, @own_prefixes) "
+                "REMOVE c IN @@clusters",
+                bind_vars={
+                    "@clusters": self.cluster_collection_name,
+                    "own_prefixes": own_id_prefixes(self.vertex_collection),
+                },
+            )
             return
         bind_vars: Dict[str, Any] = {
             "@clusters": self.cluster_collection_name, "scope": self.scope,
@@ -495,7 +536,9 @@ class WCCClusteringService:
         """
         Store clusters in the cluster collection.
 
-        Unscoped clusters keep their positional keys (``cluster_000000``...).
+        Unscoped clusters keep their positional keys (``cluster_000000``...),
+        prefixed with the vertex collection when other collections' clusters are
+        stored beside them, whose positional keys would collide with these.
         Scoped clusters are keyed by :func:`cluster_key_for`, so the same
         members in the same scope always land on the same document, and carry
         ``scope``.
@@ -505,13 +548,15 @@ class WCCClusteringService:
         """
         cluster_docs = []
         quality_by_members = self._compute_cluster_quality(clusters)
+        shared = bool(self.vertex_collection) and self._holds_other_collections_clusters()
+        key_prefix = f"{self.vertex_collection}_cluster" if shared else "cluster"
         
         for i, cluster_members in enumerate(clusters):
             if self.scope:
                 key = cluster_key_for(cluster_members, self.scope)
                 cluster_doc = {'_key': key, 'cluster_id': key, 'scope': dict(self.scope)}
             else:
-                cluster_doc = {'_key': f'cluster_{i:06d}', 'cluster_id': i}
+                cluster_doc = {'_key': f'{key_prefix}_{i:06d}', 'cluster_id': i}
             cluster_doc.update({
                 'size': len(cluster_members),
                 'members': [self._format_vertex_id(k) for k in cluster_members],
@@ -530,6 +575,19 @@ class WCCClusteringService:
             for i in range(0, len(cluster_docs), batch_size):
                 batch = cluster_docs[i:i + batch_size]
                 self.cluster_collection.insert_many(batch, **write_options)
+
+    def _holds_other_collections_clusters(self) -> bool:
+        """Whether the cluster collection has clusters of another collection."""
+        cursor = self.db.aql.execute(
+            "FOR c IN @@clusters LET first = FIRST(c.members || []) "
+            "FILTER first != null AND NOT STARTS_WITH(first, @vertex_prefix) "
+            "LIMIT 1 RETURN 1",
+            bind_vars={
+                "@clusters": self.cluster_collection_name,
+                "vertex_prefix": f"{self.vertex_collection}/",
+            },
+        )
+        return bool(list(cursor))
 
     def _compute_cluster_quality(self, clusters: List[List[str]]) -> Dict[tuple[str, ...], Dict[str, Any]]:
         """Compute quality metrics for stored clusters from existing edge similarities."""

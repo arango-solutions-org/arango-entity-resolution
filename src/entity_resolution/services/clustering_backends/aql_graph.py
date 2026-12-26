@@ -12,7 +12,7 @@ import logging
 from typing import Any, Dict, List, Mapping, Optional
 
 from ...utils.graph_utils import extract_key_from_vertex_id
-from ...utils.scope import active_edges_query, validate_scope
+from ...utils.scope import active_edges_query, own_id_prefixes, validate_scope
 from ...utils.validation import validate_collection_name
 
 logger = logging.getLogger(__name__)
@@ -64,8 +64,8 @@ class AQLGraphBackend:
         vertex_collections = self._get_vertex_collections()
         with_clause = f"WITH {', '.join(vertex_collections)}" if vertex_collections else ""
 
-        # Suppressed edges (human/LLM "not a match" verdicts), and edges
-        # outside the scope, are excluded so they neither seed vertices nor
+        # Suppressed edges (human/LLM "not a match" verdicts), and edges outside
+        # the collection or the scope, are excluded so they neither seed vertices nor
         # connect components.
         seed_bind: Dict[str, Any] = {}
         edges_query = active_edges_query(
@@ -76,6 +76,14 @@ class AQLGraphBackend:
 
         path_bind: Dict[str, Any] = {}
         path_filter = "FILTER p.edges[*].suppressed ALL != true"
+        if self.vertex_collection:
+            # A path may not pass through another collection's records either.
+            # Judged on the edges: a placeholder id has no record to look at.
+            path_bind["own_prefixes"] = own_id_prefixes(self.vertex_collection)
+            path_filter += (
+                " AND LENGTH(p.edges[* FILTER NOT STARTS_WITH(CURRENT._from, @own_prefixes)"
+                " OR NOT STARTS_WITH(CURRENT._to, @own_prefixes)]) == 0"
+            )
         for i, field in enumerate(sorted(validate_scope(self.scope) or {})):
             path_bind[f"scope_{i}"] = self.scope[field]
             path_filter += f" AND p.vertices[*].{field} ALL == @scope_{i}"
