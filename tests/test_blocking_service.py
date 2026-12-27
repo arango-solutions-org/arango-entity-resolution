@@ -9,6 +9,7 @@ Demonstrates the complete blocking service with:
 - Performance analysis
 """
 
+import pytest
 import sys
 import json
 import time
@@ -321,6 +322,7 @@ def _run_with_sample_data(blocking_service, test_cases):
         return False
 
 
+@pytest.mark.performance
 def test_blocking_performance():
     """Test blocking performance and efficiency"""
     

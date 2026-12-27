@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   README: Python examples against the real signatures, `arango-er` commands, YAML
   through the config loader, file paths, and the API reference's command and tool
   tables against the registries.
+- CI runs the integration tests, against a database it starts itself. The unit run
+  gains 17 tests that were left out because their names contain "benchmark" or
+  "performance", among them the check on the README's results table.
 
 ### Fixed
 
@@ -51,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   contain addresses that these two faults merged.
 - `EmbeddingService` no longer needs database credentials to compute embeddings. It
   opens the configured database when embeddings are read or stored.
+- Two test runs at once no longer share a database container that one of them
+  stops when it finishes.
+- `scripts/publish.sh` could upload code to PyPI that is in no public repository,
+  because it never looked at Git. It now refuses a PyPI upload unless the commit is
+  on the default branch of the repository the PyPI page links to, that repository
+  can be read without signing in, and nothing is uncommitted. TestPyPI uploads are
+  unchanged. The script also works from any directory; before, it built whatever
+  project the shell was in.
 
 ## [3.15.10] - 2026-12-26
 

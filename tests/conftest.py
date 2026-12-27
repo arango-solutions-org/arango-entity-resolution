@@ -124,8 +124,10 @@ def _start_arango_container() -> tuple[str, str, str, str]:
     import subprocess, time, random, string
 
     password = "er_test_" + "".join(random.choices(string.ascii_lowercase, k=10))
-    label = "entity-resolution-test=true"
-    label_pw = f"entity-resolution-test-password={password}"
+    # Not the label _find_labelled_container looks for: this container is stopped
+    # when this session ends, so a concurrent run that borrowed it would lose its
+    # database halfway through.
+    label = f"entity-resolution-test-session={os.getpid()}"
 
     result = subprocess.check_output(
         [
@@ -133,7 +135,6 @@ def _start_arango_container() -> tuple[str, str, str, str]:
             "-p", "0:8529",  # random host port
             "-e", f"ARANGO_ROOT_PASSWORD={password}",
             "-l", label,
-            "-l", label_pw,
             "arangodb/arangodb:3.12",
         ],
         text=True, timeout=30,
@@ -214,7 +215,8 @@ def db_connection(test_config):
 
     Connection resolution order:
     1. Explicit env vars: ARANGO_TEST_HOST, ARANGO_TEST_PORT, ARANGO_TEST_PASSWORD
-    2. A running Docker container labelled 'entity-resolution-test=true'
+    2. A running Docker container you labelled 'entity-resolution-test=true' to share
+       between runs (never one another test session started for itself)
     3. Spin up a fresh arangodb:3.12 Docker container on demand (torn down at end)
 
     The resolved host is checked by :func:`assert_safe_test_host` before any
@@ -399,13 +401,18 @@ def assert_valid_statistics(stats: Dict[str, Any]):
 
 # Pytest hooks for better output
 def pytest_collection_modifyitems(config, items):
-    """Modify test items to add markers based on test name/location"""
+    """Give every test exactly the kind it declares, or the kind its needs imply.
+
+    An explicit marker wins. Otherwise a test that asks for the database is an
+    integration test, wherever it lives, and everything else is a unit test.
+    Guessing "performance" from the name kept 17 ordinary tests out of the unit
+    run, including the only check on the README's results table.
+    """
     for item in items:
-        # Add markers based on test file name
-        if "integration" in item.nodeid:
+        if any(item.get_closest_marker(kind) for kind in ("unit", "integration", "performance")):
+            continue
+        if "db_connection" in item.fixturenames or "integration" in item.path.name:
             item.add_marker(pytest.mark.integration)
-        elif "performance" in item.nodeid or "benchmark" in item.nodeid:
-            item.add_marker(pytest.mark.performance)
         else:
             item.add_marker(pytest.mark.unit)
 

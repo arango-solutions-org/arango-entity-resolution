@@ -42,6 +42,11 @@ pytest -m performance                # slow
 pytest tests/test_cli.py -v          # one file
 ```
 
+A test that uses the `db_connection` fixture, or whose file name contains
+`integration`, is an integration test, and any other is a unit test. A marker on the
+test itself overrides that, and is the only way to make it a `performance` test, which
+CI does not run.
+
 ## Tests That Need a Database
 
 The simplest way to run everything is the script the pre-push hook uses. It starts a
@@ -54,7 +59,7 @@ bash scripts/run_tests_with_temp_arango.sh
 When you run `pytest` directly, database tests look for a server in this order:
 
 1. `ARANGO_TEST_HOST`, `ARANGO_TEST_PORT` and `ARANGO_TEST_PASSWORD`, if all are set
-2. A running container labelled `entity-resolution-test=true`
+2. A running container you labelled `entity-resolution-test=true`, to share between runs
 3. A new container, started for the session and stopped at the end
 
 They create and drop collections, so they refuse any host that is not local. Set
@@ -68,7 +73,7 @@ database in Docker Compose.
 
 | Workflow | When | What |
 |----------|------|------|
-| `python-package.yml` | Push and pull request | The blocking checks above, on Python 3.11, 3.12 and 3.13, and a package build |
+| `python-package.yml` | Push and pull request | The blocking checks above, on Python 3.11, 3.12 and 3.13, a package build, and the integration tests on 3.11 |
 | `ui-contract.yml` | Push and pull request | The committed OpenAPI schema and TypeScript types match the backend |
 | `ui-e2e.yml` | Push and pull request | The Workbench builds and passes its browser smoke tests |
 | `runtime-platform-matrix.yml` | Changes to the embedding runtime | Runtime health commands on Linux and Windows |
