@@ -26,3 +26,7 @@
 ## Important
 
 PyPI publication is triggered by creating a GitHub Release. Pushing a tag alone does not publish the package.
+
+`scripts/publish.sh` is a manual fallback. Its PyPI upload is refused unless the commit is
+on the default branch of the public repository that `pyproject.toml`'s `Homepage` link
+names and nothing is uncommitted. Its TestPyPI upload does not need that.

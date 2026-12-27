@@ -51,6 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens the configured database when embeddings are read or stored.
 - Two test runs at once no longer share a database container that one of them
   stops when it finishes.
+- `scripts/publish.sh` could upload code to PyPI that is in no public repository,
+  because it never looked at Git. It now refuses a PyPI upload unless the commit is
+  on the default branch of the repository the PyPI page links to, that repository
+  can be read without signing in, and nothing is uncommitted. TestPyPI uploads are
+  unchanged. The script also works from any directory; before, it built whatever
+  project the shell was in.
 
 ## [3.15.10] - 2026-12-26
 
