@@ -291,6 +291,7 @@ def test_similarity_with_database_records():
         return False
 
 
+@pytest.mark.performance
 def test_similarity_performance():
     """Test similarity computation performance with resilient database"""
     

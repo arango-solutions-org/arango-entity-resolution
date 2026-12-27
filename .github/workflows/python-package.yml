@@ -84,6 +84,39 @@ jobs:
           --cov-report=term-missing:skip-covered \
           --cov-fail-under=72
 
+  integration:
+    # Tests that need a real ArangoDB. The db_connection fixture starts its own
+    # throwaway container, so the job needs Docker but no service definition.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install -e ".[test,ml,llm,mcp,ui]"
+
+    # Pulled first so the download does not count against the fixture's
+    # 30 second limit on starting the container.
+    - name: Pull the database image
+      run: docker pull arangodb/arangodb:3.12
+
+    # The fixture skips when it cannot reach a database, which would leave this
+    # job green having tested nothing.
+    - name: Run integration tests
+      run: |
+        pytest -m integration -rs | tee integration.log
+        if grep -qE "Could not start ArangoDB|Cannot connect to ArangoDB" integration.log; then
+          echo "::error::The test database was unavailable, so integration tests were skipped."
+          exit 1
+        fi
+
   typecheck:
     # Advisory: the codebase is not yet mypy-clean, so this reports without
     # blocking. Flip continue-on-error to false once it passes.

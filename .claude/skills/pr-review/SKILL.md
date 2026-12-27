@@ -57,8 +57,9 @@ a reading of the code — most of them all three.
   - Statistics fakes dispatched on the exact text of a wrong AQL query and
     returned the total that query never produced on a real server. A fake keyed
     on query text certifies the query, right or wrong.
-  - A test file or function with "benchmark" in its name is marked `performance`
-    by `conftest.py` and silently excluded from `-m unit`, so it never gates.
+  - Tests with "benchmark" in their name used to be marked `performance` by
+    `conftest.py` and silently excluded from `-m unit`. Only an explicit marker
+    does that now, so check that a new one belongs there.
   - The same commit (`ac6bbd8`) is green on the fork and red on arango-solutions:
     a later re-run (attempt 2) failed collecting `tests/test_test_environment_safety.py`,
     whose `from tests.conftest import …` works only when another test module has
@@ -176,8 +177,8 @@ $V/python scripts/check_scorecard.py               # exit 1 = arithmetic (blocki
 ```
 
 Compare passed/skipped/deselected counts with the PR description and with
-`main`. A rise in **deselected** usually means a new test name contains
-"benchmark" or "integration" and is not gating (see rule list).
+`main`. A rise in **deselected** means new integration tests, which their own CI job
+runs, or tests marked `performance`, which nothing does.
 
 Run these as well, depending on what the PR touches:
 
