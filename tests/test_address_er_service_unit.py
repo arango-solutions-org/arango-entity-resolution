@@ -170,7 +170,6 @@ def test_run_uses_csv_or_api_edge_loading_and_optional_clustering(monkeypatch) -
     assert out2["clusters_found"] is None
 
 
-
 class _AddressDB(_FakeDB):
     """The database wire: blocks for the blocking query, stored edges for the rest."""
 
@@ -240,30 +239,9 @@ def test_address_resolve_command_without_clustering(monkeypatch) -> None:
     assert out["cluster_count"] == 0
 
 
-def _street_normalisers() -> List[str]:
-    """The AQL line that normalises the street, for each of the two blocking modes."""
-    import inspect
-
-    lines = [
-        line for line in inspect.getsource(AddressERService).splitlines()
-        if "LET norm_street" in line
-    ]
-    assert len(lines) == 2
-    return lines
-
-
-def test_street_is_uppercased_before_other_characters_are_stripped() -> None:
-    """The other order deleted lower-case letters: '100 Main Street' and
-    '100 Maple Square' both became '100MS' and were merged."""
-    for line in _street_normalisers():
-        assert "REGEX_REPLACE(UPPER(" in line
-
-
-@pytest.mark.xfail(strict=True, reason=(
-    "KNOWN BUG: AQL receives '\\s' with one backslash and reads it as the letter s, so "
-    "spaces are stripped: '1 23RD ST' and '12 3RD ST' share a key and are merged. "
-    "Remove when the space survives, with runs of spaces collapsed."
-))
-def test_street_normalisation_keeps_the_spaces() -> None:
-    for line in _street_normalisers():
-        assert r"0-9\\\\s" in line or "0-9 ]" in line
+def test_street_key_uppercases_first_and_keeps_spaces() -> None:
+    """The query text only; test_address_blocking_integration.py runs it."""
+    svc = AddressERService(db=_FakeDB(), collection="addresses")
+    aql = svc._street_key_aql()
+    assert f"REGEX_REPLACE(UPPER(addr.{svc.street_field})" in aql
+    assert r"[^A-Z0-9\\s]" in aql, "AQL reads a single backslash-s as the letter s"
