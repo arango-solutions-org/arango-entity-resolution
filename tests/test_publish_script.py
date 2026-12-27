@@ -17,9 +17,15 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def _env(**extra: str) -> dict[str, str]:
+    """The environment without Git's own variables. A Git hook that runs these tests sets
+    ``GIT_DIR``, which would point every command here at the real repository."""
+    return {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, **extra}
+
+
 def _git(cwd: Path, *args: str) -> None:
     identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    subprocess.run(["git", *identity, *args], cwd=cwd, check=True, capture_output=True)
+    subprocess.run(["git", *identity, *args], cwd=cwd, env=_env(), check=True, capture_output=True)
 
 
 @pytest.fixture
@@ -55,7 +61,7 @@ def _publish(repo: Path, choice: str = PYPI) -> tuple[subprocess.CompletedProces
         ["bash", str(repo / "scripts" / "publish.sh")],
         check=False,
         cwd=elsewhere,
-        env={**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}"},
+        env=_env(PATH=f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}"),
         input=f"{choice}\n",
         capture_output=True,
         text=True,
