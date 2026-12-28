@@ -116,6 +116,10 @@ jobs:
           echo "::error::The test database was unavailable, so integration tests were skipped."
           exit 1
         fi
+        if grep -qiE "SKIPPED.*vector index" integration.log; then
+          echo "::error::The test database has no vector index, so the vector tests were skipped."
+          exit 1
+        fi
 
   typecheck:
     # Advisory: the codebase is not yet mypy-clean, so this reports without
