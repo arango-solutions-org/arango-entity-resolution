@@ -1,6 +1,6 @@
 # Documentation Index
 
-**Current Version:** 3.15.11 ([changelog](../CHANGELOG.md))
+**Current Version:** 3.15.12 ([changelog](../CHANGELOG.md))
 
 ## Start Here
 

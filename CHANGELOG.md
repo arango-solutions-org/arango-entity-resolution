@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.12] - 2026-12-28
+
+Works with `column-fingerprints` 0.8.
+
+### Changed
+
+- The `column-fingerprints` requirement is now `>=0.1.0,<0.9.0`. With 0.8.0
+  installed, the field profiler recognises dates without separators: `20201231`,
+  `20201231T143000Z`, `20201231 14:30`, and `20201231143000` when the field's name
+  suggests a time. They are now `date`, compared exactly. Before, digits alone were
+  typed `phone`, and the others `id` or `short_string`.
+- CI's integration job runs the vector index tests, and fails if they are skipped.
+
 ## [3.15.11] - 2026-12-28
 
 Works with `column-fingerprints` 0.7, and stops merging different streets.
