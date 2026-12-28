@@ -7,8 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.11] - 2026-12-28
+
+Works with `column-fingerprints` 0.7, and stops merging different streets.
+**Address matching gives different results: run address resolution again** (see Fixed).
+
 ### Changed
 
+- The `column-fingerprints` requirement is now `>=0.1.0,<0.8.0`. With 0.7.0
+  installed, the field profiler recognises dates with an English month name:
+  `August 14, 2020`, `14-Aug-2020` and `14-Aug-20`, with or without a time, and the
+  formats of email headers and Unix. They are now `date`, compared exactly. Those with
+  spaces were typed `address` and the rest `short_string`.
 - The documentation was checked against the code and corrected. The changes most
   likely to matter to a reader:
   - The pipeline's `embedding:` section starts and health-checks a runtime. It does

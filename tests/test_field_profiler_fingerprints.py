@@ -35,7 +35,7 @@ _LIBRARY = tuple(int(part) for part in column_fingerprints.__version__.split("."
 def test_every_library_type_has_a_profile_type():
     library = {spec.spec_id for spec in column_fingerprints.UNIVERSAL_SPECS}
     assert library <= set(FINGERPRINT_TYPES)
-    if _LIBRARY >= (0, 6):  # Earlier versions lack the last few types.
+    if _LIBRARY >= (0, 7):  # Earlier versions lack the last few types.
         assert set(FINGERPRINT_TYPES) == library
 
 
@@ -132,6 +132,27 @@ def test_dates_times_years_and_positions(field, values, spec_id, ftype):
     ],
 )
 def test_short_years_year_first_and_times_after_dates(values, spec_id):
+    result = classify_values(values * 5, field_name="created_date")
+    assert result["fingerprint"]["id"] == spec_id
+    assert result["type"] == "date"
+
+
+@pytest.mark.skipif(_LIBRARY < (0, 7), reason="needs column-fingerprints 0.7")
+@pytest.mark.parametrize(
+    ("values", "spec_id"),
+    [
+        # Three or more words with a digit in them used to look like an address.
+        (["August 14, 2020", "May 1, 2021"], "mdy_text_date"),
+        (["14 August 2020", "1 May 2021"], "dmy_text_date"),
+        (["14-Aug-20", "01-MAY-21"], "dmy_short_text_date"),
+        (["Aug 14, 2020 2:30 PM", "May 1, 2021 9:05 AM"], "mdy_text_timestamp"),
+        (["14 Aug 2020 14:30", "1 May 2021 09:05"], "dmy_text_timestamp"),
+        (["14-Aug-20 14:30", "01-MAY-21 09:05"], "dmy_short_text_timestamp"),
+        (["Fri, 14 Aug 2020 14:30:00 GMT", "Sat, 01 May 2021 09:05:00 GMT"], "rfc5322_timestamp"),
+        (["Fri Aug 14 14:30:00 2020", "Sat May  1 09:05:00 2021"], "ctime_timestamp"),
+    ],
+)
+def test_dates_with_month_names(values, spec_id):
     result = classify_values(values * 5, field_name="created_date")
     assert result["fingerprint"]["id"] == spec_id
     assert result["type"] == "date"

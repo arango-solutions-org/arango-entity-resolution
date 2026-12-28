@@ -7,7 +7,7 @@ This document captures the currently shipped scope and the forward-looking produ
 ## Product Overview
 
 **Product**: ArangoDB Entity Resolution System
-**Current Release**: `3.15.10`
+**Current Release**: `3.15.11`
 **Status**: Published, tested, and production-ready for the currently shipped scope
 
 ### Goal
