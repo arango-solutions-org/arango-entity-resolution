@@ -136,6 +136,8 @@ def _start_arango_container() -> tuple[str, str, str, str]:
             "-e", f"ARANGO_ROOT_PASSWORD={password}",
             "-l", label,
             "arangodb/arangodb:3.12",
+            # Off by default in 3.12, and the vector tests skip without it.
+            "--experimental-vector-index=true",
         ],
         text=True, timeout=30,
     )
