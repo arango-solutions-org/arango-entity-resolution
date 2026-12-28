@@ -35,7 +35,7 @@ _LIBRARY = tuple(int(part) for part in column_fingerprints.__version__.split("."
 def test_every_library_type_has_a_profile_type():
     library = {spec.spec_id for spec in column_fingerprints.UNIVERSAL_SPECS}
     assert library <= set(FINGERPRINT_TYPES)
-    if _LIBRARY >= (0, 7):  # Earlier versions lack the last few types.
+    if _LIBRARY >= (0, 8):  # Earlier versions lack the last few types.
         assert set(FINGERPRINT_TYPES) == library
 
 
@@ -156,6 +156,28 @@ def test_dates_with_month_names(values, spec_id):
     result = classify_values(values * 5, field_name="created_date")
     assert result["fingerprint"]["id"] == spec_id
     assert result["type"] == "date"
+
+
+@pytest.mark.skipif(_LIBRARY < (0, 8), reason="needs column-fingerprints 0.8")
+@pytest.mark.parametrize(
+    ("field", "values", "spec_id"),
+    [
+        # Runs of 8 and 14 digits used to look like phone numbers.
+        ("hired", ["20201231", "20210115", "20210220"], "compact_date"),
+        ("updated_at", ["20201231143000", "20210115090500"], "compact_timestamp"),
+        ("x", ["20201231T143000Z", "20210115T090500Z"], "compact_timestamp"),
+        ("x", ["20201231 14:30", "20210115 09:05"], "compact_timestamp"),
+    ],
+)
+def test_dates_without_separators(field, values, spec_id):
+    result = classify_values(values * 5, field_name=field)
+    assert result["fingerprint"]["id"] == spec_id
+    assert result["type"] == "date"
+
+
+def test_eight_digits_that_are_not_dates_are_not_typed_as_dates():
+    result = classify_values(["55512345", "20209999", "87654321"] * 5, field_name="hired")
+    assert result["type"] != "date"
 
 
 def test_profile_reports_the_fingerprint_per_field():

@@ -112,6 +112,8 @@ FINGERPRINT_TYPES: Dict[str, str] = {
     "dmy_short_text_timestamp": "date",
     "rfc5322_timestamp": "date",
     "ctime_timestamp": "date",
+    "compact_date": "date",
+    "compact_timestamp": "date",
     "iso_time": "date",
     # Plain numbers the library names from the header; compared as before.
     "year": "numeric",
