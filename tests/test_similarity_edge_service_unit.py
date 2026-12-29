@@ -8,6 +8,7 @@ batch insertion behavior, and AQL query construction.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -43,10 +44,12 @@ class FakeEdgeCollection:
     insert_calls: List[InsertCall] = field(default_factory=list)
     raise_on_call_indexes: set[int] = field(default_factory=set)
     insert_attempts: int = 0
+    lock: Any = field(default_factory=threading.Lock)  # batches arrive in parallel
 
     def insert_many(self, docs: List[Dict[str, Any]], overwrite_mode: Optional[str] = None) -> None:
-        call_index = self.insert_attempts
-        self.insert_attempts += 1
+        with self.lock:
+            call_index = self.insert_attempts
+            self.insert_attempts += 1
         if call_index in self.raise_on_call_indexes:
             raise RuntimeError("insert_many failure (simulated)")
         self.insert_calls.append(InsertCall(docs=list(docs), overwrite_mode=overwrite_mode))
