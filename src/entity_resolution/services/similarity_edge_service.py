@@ -5,7 +5,7 @@ This service creates edges between similar entities in bulk, with comprehensive
 metadata for tracking and analysis. Optimized for high-throughput edge creation.
 """
 
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Iterable, Iterator, Optional, Tuple
 from arango.database import StandardDatabase
 from arango.collection import EdgeCollection
 import time
@@ -14,7 +14,12 @@ import hashlib
 import logging
 
 from ..utils.graph_utils import format_vertex_id
-from ..utils.constants import DEFAULT_EDGE_BATCH_SIZE, DEFAULT_SIMILARITY_THRESHOLD
+from ..utils.constants import (
+    DEFAULT_EDGE_BATCH_SIZE,
+    DEFAULT_EDGE_WRITE_WORKERS,
+    DEFAULT_SIMILARITY_THRESHOLD,
+)
+from ..utils.edge_writer import write_edges
 
 
 class SimilarityEdgeService:
@@ -26,7 +31,7 @@ class SimilarityEdgeService:
     with proper error handling.
     
     Features:
-    - Bulk edge insertion (batched for performance)
+    - Bulk edge insertion (batches written in parallel)
     - Deterministic edge keys (enabled by default) for idempotent pipelines
     - Automatic _from/_to formatting
     - Configurable metadata fields
@@ -34,8 +39,6 @@ class SimilarityEdgeService:
     - Method/algorithm tracking
     - Progress callbacks
     - SmartGraph-aware deterministic key support via explicit mode or auto-detection
-    
-    Performance: ~10K+ edges/second
     
     Example:
         ```python
@@ -72,6 +75,7 @@ class SimilarityEdgeService:
         auto_create_collection: bool = True,
         use_deterministic_keys: bool = True,
         deterministic_key_mode: str = "auto",
+        max_workers: int = DEFAULT_EDGE_WRITE_WORKERS,
     ):
         """
         Initialize similarity edge service.
@@ -93,6 +97,8 @@ class SimilarityEdgeService:
                 "auto" (default) to detect SmartGraph edge collections when possible,
                 "standard" for the legacy MD5-only key format, or "smartgraph" for
                 SmartGraph-compliant keys that encode endpoint shard values.
+            max_workers: Batches to write at the same time. Default
+                DEFAULT_EDGE_WRITE_WORKERS (4); 1 writes them one after another.
         
         Raises:
             ValueError: If configuration is invalid
@@ -101,6 +107,7 @@ class SimilarityEdgeService:
         self.edge_collection_name = edge_collection
         self.vertex_collection = vertex_collection
         self.batch_size = batch_size
+        self.max_workers = max_workers
         self.use_deterministic_keys = use_deterministic_keys
         self.deterministic_key_mode = self._normalize_deterministic_key_mode(
             deterministic_key_mode
@@ -155,77 +162,28 @@ class SimilarityEdgeService:
                 kept. Default False (the first write wins).
         
         Returns:
-            Number of edges created
-        
-        Performance: ~10K+ edges/second
+            Number of edges written. An edge the server refuses is logged and
+            not counted.
         """
         if not matches:
             return 0
         
         start_time = time.time()
-        edges_created = 0
-        batch_count = 0
         
         # Prepare metadata
         edge_metadata = metadata or {}
         edge_metadata['timestamp'] = datetime.now().isoformat()
-        
-        # Insert in batches
-        for i in range(0, len(matches), self.batch_size):
-            batch = matches[i:i + self.batch_size]
-            batch_edges = []
-            
-            for doc1_key, doc2_key, score in batch:
-                # Format vertex IDs
+
+        def edges() -> Iterator[Dict[str, Any]]:
+            for doc1_key, doc2_key, score in matches:
                 from_id = self._format_vertex_id(doc1_key)
                 to_id = self._format_vertex_id(doc2_key)
-                
-                # Create primary edge
-                edge = {
-                    '_from': from_id,
-                    '_to': to_id,
-                    'similarity': round(score, 4),
-                    **edge_metadata
-                }
-                
-                # Add deterministic key if enabled
-                if self.use_deterministic_keys:
-                    edge['_key'] = self._generate_deterministic_key(from_id, to_id)
-                
-                batch_edges.append(edge)
-                
-                # Create reverse edge if bidirectional
+                attributes = {'similarity': round(score, 4), **edge_metadata}
+                yield self._edge(from_id, to_id, attributes)
                 if bidirectional:
-                    reverse_edge = {
-                        '_from': to_id,
-                        '_to': from_id,
-                        'similarity': round(score, 4),
-                        **edge_metadata
-                    }
-                    
-                    # Add deterministic key for reverse edge if enabled
-                    if self.use_deterministic_keys:
-                        reverse_edge['_key'] = self._generate_deterministic_key(to_id, from_id)
-                    
-                    batch_edges.append(reverse_edge)
-            
-            # Insert batch
-            if batch_edges:
-                try:
-                    self.edge_collection.insert_many(
-                        batch_edges, overwrite_mode=self._overwrite_mode(update_existing)
-                    )
-                    edges_created += len(batch_edges)
-                    batch_count += 1
-                except Exception as e:
-                    # Log error but continue with other batches
-                    self.logger.error(f"Failed to insert edge batch: {e}", exc_info=True)
-        
-        # Update statistics
-        execution_time = time.time() - start_time
-        self._update_statistics(edges_created, batch_count, execution_time)
-        
-        return edges_created
+                    yield self._edge(to_id, from_id, attributes)
+
+        return self._write(edges(), update_existing, start_time)
     
     def create_edges_detailed(
         self,
@@ -257,82 +215,53 @@ class SimilarityEdgeService:
                 edge rather than leave it as first written; verdicts are kept.
         
         Returns:
-            Number of edges created
+            Number of edges written, as in :meth:`create_edges`.
         """
         if not matches:
             return 0
         
         start_time = time.time()
-        edges_created = 0
-        batch_count = 0
-        
-        # Insert in batches
-        for i in range(0, len(matches), self.batch_size):
-            batch = matches[i:i + self.batch_size]
-            batch_edges = []
-            
-            for match in batch:
+
+        def edges() -> Iterator[Dict[str, Any]]:
+            for match in matches:
                 doc1_key = match.get('doc1_key')
                 doc2_key = match.get('doc2_key')
-                
                 if not doc1_key or not doc2_key:
                     continue
-                
-                # Format vertex IDs
                 from_id = self._format_vertex_id(doc1_key)
                 to_id = self._format_vertex_id(doc2_key)
-                
-                # Create edge with all metadata from match
-                edge = {
-                    '_from': from_id,
-                    '_to': to_id,
-                    'timestamp': datetime.now().isoformat()
+                attributes = {
+                    'timestamp': datetime.now().isoformat(),
+                    **{k: v for k, v in match.items() if k not in ('doc1_key', 'doc2_key')},
                 }
-                
-                # Add deterministic key if enabled
-                if self.use_deterministic_keys:
-                    edge['_key'] = self._generate_deterministic_key(from_id, to_id)
-                
-                # Add all other fields from match (excluding keys)
-                for key, value in match.items():
-                    if key not in ('doc1_key', 'doc2_key'):
-                        edge[key] = value
-                
-                batch_edges.append(edge)
-                
-                # Create reverse edge if bidirectional
+                yield self._edge(from_id, to_id, attributes)
                 if bidirectional:
-                    reverse_edge = {
-                        '_from': to_id,
-                        '_to': from_id,
-                        'timestamp': datetime.now().isoformat()
-                    }
-                    
-                    # Add deterministic key for reverse edge if enabled
-                    if self.use_deterministic_keys:
-                        reverse_edge['_key'] = self._generate_deterministic_key(to_id, from_id)
-                    
-                    for key, value in match.items():
-                        if key not in ('doc1_key', 'doc2_key'):
-                            reverse_edge[key] = value
-                    batch_edges.append(reverse_edge)
-            
-            # Insert batch
-            if batch_edges:
-                try:
-                    self.edge_collection.insert_many(
-                        batch_edges, overwrite_mode=self._overwrite_mode(update_existing)
-                    )
-                    edges_created += len(batch_edges)
-                    batch_count += 1
-                except Exception as e:
-                    self.logger.error(f"Failed to insert edge batch: {e}", exc_info=True)
-        
-        # Update statistics
-        execution_time = time.time() - start_time
-        self._update_statistics(edges_created, batch_count, execution_time)
-        
-        return edges_created
+                    yield self._edge(to_id, from_id, attributes)
+
+        return self._write(edges(), update_existing, start_time)
+
+    def _edge(self, from_id: str, to_id: str, attributes: Dict[str, Any]) -> Dict[str, Any]:
+        """One edge document, keyed by its pair when deterministic keys are on."""
+        edge = {'_from': from_id, '_to': to_id}
+        if self.use_deterministic_keys:
+            edge['_key'] = self.edge_key(from_id, to_id)
+        edge.update(attributes)
+        return edge
+
+    def _write(
+        self, edges: Iterable[Dict[str, Any]], update_existing: bool, start_time: float
+    ) -> int:
+        """Write the edges, record the statistics, and return how many were written."""
+        result = write_edges(
+            self.edge_collection,
+            edges,
+            batch_size=self.batch_size,
+            max_workers=self.max_workers,
+            overwrite_mode=self._overwrite_mode(update_existing),
+            logger=self.logger,
+        )
+        self._update_statistics(result.written, result.batches, time.time() - start_time)
+        return result.written
     
     def _overwrite_mode(self, update_existing: bool) -> Optional[str]:
         """How a write meets an edge already stored under the same key.
@@ -436,6 +365,10 @@ class SimilarityEdgeService:
         """
         return format_vertex_id(key, self.vertex_collection)
     
+    def edge_key(self, from_id: str, to_id: str) -> str:
+        """The key this service gives the edge between two vertex ids."""
+        return self._generate_deterministic_key(from_id, to_id)
+
     def _generate_deterministic_key(self, from_id: str, to_id: str) -> str:
         """
         Generate deterministic edge key from vertex IDs.

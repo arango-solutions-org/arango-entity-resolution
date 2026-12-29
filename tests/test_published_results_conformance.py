@@ -234,3 +234,35 @@ def test_oaei_anatomy_prose_figures_match_artifact() -> None:
         f"{artifact['dataset']['is_a_edges']:,}", f"{artifact['dataset']['part_of_edges']:,}",
     ):
         assert figure in section, figure
+
+
+# ---------------------------------------------------------------- writing edges
+
+
+def _edge_loading(target: str) -> Dict[str, dict]:
+    runs = [r for r in _artifact("benchmark_results_edge_loading.json")["runs"] if r["target"] == target]
+    return {m["method"]: m for r in runs for m in r["methods"]}
+
+
+def test_edge_loading_table_matches_artifact() -> None:
+    single, cluster = _edge_loading("single-server"), _edge_loading("sharded-cluster")
+    rows = _table_after(BENCHMARKS, "## Writing edges", "| Method |")
+    assert {r[0].replace("`", "") for r in rows} == {n for n in single if "one query" not in n and "UPSERT" not in n}
+    for method, on_single, on_cluster in rows:
+        name = method.replace("`", "")
+        assert _agrees(on_single, single[name]["median_seconds"]), (name, on_single)
+        assert _agrees(on_cluster, cluster[name]["median_seconds"]), (name, on_cluster)
+
+
+def test_edge_loading_prose_figures_match_artifact() -> None:
+    single, cluster = _edge_loading("single-server"), _edge_loading("sharded-cluster")
+    section = " ".join(BENCHMARKS.split("## Writing edges", 1)[1].split("\n## ", 1)[0].split())
+    one, exclusive, upsert = "AQL, one query", "AQL, one query, exclusive", "AQL UPSERT"
+    assert f"took {single[one]['median_seconds']:.1f} s on one server" in section
+    assert one not in cluster, "the text says it failed there"
+    assert (f"it took {single[exclusive]['median_seconds']:.1f} s and "
+            f"{cluster[exclusive]['median_seconds']:.1f} s") in section
+    assert f"{cluster[upsert]['median_seconds']:.1f} s on the cluster" in section
+    old, new = "SimilarityEdgeService, 1k x1", "SimilarityEdgeService, 1k x4"
+    speedups = [t[old]["median_seconds"] / t[new]["median_seconds"] for t in (cluster, single)]
+    assert [round(s, 1) for s in speedups] == [2.6, 3.0]

@@ -286,8 +286,7 @@ def example_5_create_edges():
     service = SimilarityEdgeService(
         db=db,
         edge_collection="similarTo",  # Your edge collection
-        vertex_collection="companies",  # Your vertex collection
-        batch_size=1000
+        vertex_collection="companies"  # Your vertex collection
     )
     
     # Create edges with metadata

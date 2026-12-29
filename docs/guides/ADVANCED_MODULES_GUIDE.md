@@ -132,6 +132,10 @@ pipeline = AddressERPipeline(
 | `max_block_size` | `int` | No | `100` | Maximum block size for blocking |
 | `create_edges` | `bool` | No | `True` | Write similarity edges to ArangoDB |
 | `cluster` | `bool` | No | `True` | Run WCC clustering after edge creation |
+| `edge_batch_size` | `int` | No | `1000` | Edges per insert request |
+| `edge_write_workers` | `int` | No | `4` | Insert requests in flight at once; `1` writes one batch after another |
+| `edge_loading_method` | `str` | No | `"auto"` | `api` inserts through the database connection, `csv` loads a file with `arangoimport`. They take about as long. `auto` picks `csv` above `edge_count_threshold_for_csv` edges when `arangoimport` is on PATH, otherwise `api` |
+| `edge_count_threshold_for_csv` | `int` | No | `100000` | Estimated edges above which `auto` picks `csv` |
 
 **Methods:**
 
