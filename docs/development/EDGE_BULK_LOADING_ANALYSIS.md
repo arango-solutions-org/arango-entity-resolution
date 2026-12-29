@@ -2,6 +2,9 @@
 
 > **Historical document** from January 2026, kept for reference and not updated.
 > For the current state, see [the Performance Guide](../guides/PERFORMANCE_GUIDE.md).
+> The times and speed-ups below were estimates. Measured later, `arangoimport` took
+> about as long as parallel `insert_many` batches: see
+> [Writing edges](../BENCHMARKS.md#writing-edges).
 
 **Date**: January 3, 2025 
 **Issue**: Performance bottleneck when creating millions of edges 

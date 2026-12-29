@@ -5,17 +5,23 @@ Complete address deduplication pipeline using ArangoDB analyzers and
 ArangoSearch views. Handles address normalization, blocking, and edge creation.
 """
 
-from typing import Dict, List, Any, Optional, Tuple
+from itertools import combinations
+from typing import Dict, Iterator, List, Any, Optional, Tuple
 from arango.database import StandardDatabase
-from arango.collection import EdgeCollection, StandardCollection
 import shutil
 import time
 from datetime import datetime
 import logging
 
+from .similarity_edge_service import SimilarityEdgeService
 from .wcc_clustering_service import WCCClusteringService
 from ..utils.validation import validate_collection_name, validate_field_name, sanitize_string_for_display
-from ..utils.constants import DEFAULT_BATCH_SIZE, DEFAULT_EDGE_BATCH_SIZE
+from ..utils.constants import (
+    DEFAULT_BATCH_SIZE,
+    DEFAULT_EDGE_BATCH_SIZE,
+    DEFAULT_EDGE_WRITE_WORKERS,
+)
+from ..utils.edge_writer import write_edges
 from ..etl.arangoimport import arangoimport_password_args, get_arangoimport_connection_args
 
 
@@ -38,7 +44,7 @@ class AddressERService:
     
     Example:
         ```python
-        # Standard usage (API method - good for <100K edges)
+        # Standard usage
         service = AddressERService(
             db=db,
             collection='addresses',
@@ -54,14 +60,14 @@ class AddressERService:
         # Setup infrastructure (once)
         service.setup_infrastructure()
         
-        # Run ER with API method (default)
+        # Run ER
         results = service.run(
             max_block_size=100,
             create_edges=True,
             cluster=True
         )
         
-        # For large datasets (>100K edges), use CSV method for 10-20x faster loading
+        # Load the edges through a CSV file and arangoimport instead
         service_csv = AddressERService(
             db=db,
             collection='addresses',
@@ -109,6 +115,7 @@ class AddressERService:
                     'edge_loading_method': 'auto',  # 'auto', 'api', or 'csv'
                     'edge_count_threshold_for_csv': 100_000,
                     'edge_batch_size': DEFAULT_EDGE_BATCH_SIZE,
+                    'edge_write_workers': DEFAULT_EDGE_WRITE_WORKERS,
                     'csv_path': None,
                     'blocking_mode': 'single_query',  # 'single_query' or 'shard_parallel'
                     'shard_key_field': None,  # defaults to postal_code field
@@ -141,6 +148,7 @@ class AddressERService:
         self.edge_loading_method = self.config.get('edge_loading_method', 'auto')
         self.edge_count_threshold_for_csv = self.config.get('edge_count_threshold_for_csv', 100_000)
         self.edge_batch_size = self.config.get('edge_batch_size', DEFAULT_EDGE_BATCH_SIZE)
+        self.edge_write_workers = self.config.get('edge_write_workers', DEFAULT_EDGE_WRITE_WORKERS)
         self.csv_path = self.config.get('csv_path', None)
         self.blocking_mode = self.config.get('blocking_mode', 'single_query')
         self.shard_key_field = self.config.get('shard_key_field')
@@ -228,10 +236,13 @@ class AddressERService:
         
         Edge Loading Methods:
             The method used for edge creation is controlled by config['edge_loading_method']:
-            - 'api' (default): Optimized API batching - good for <100K edges
-            - 'csv': CSV export + arangoimport - 10-20x faster for >100K edges
-            
-            For large datasets (>100K edges), use 'csv' method for best performance.
+            - 'api': insert batches through the database connection, several at a time
+            - 'csv': write a CSV file and load it with arangoimport
+            - 'auto' (default): 'csv' when the estimated edges exceed
+              config['edge_count_threshold_for_csv'] and arangoimport is on PATH,
+              otherwise 'api'
+
+            The two take about as long: see "Writing edges" in docs/BENCHMARKS.md.
         """
         start_time = time.time()
         
@@ -280,12 +291,6 @@ class AddressERService:
                         else "arangoimport not found on PATH"
                     )
                     self.logger.info(f"  Auto-selected API loading: {reason}")
-
-            if loading_method == 'api' and estimated_edges > self.edge_count_threshold_for_csv:
-                self.logger.warning(
-                    f"API edge loading with {estimated_edges:,} estimated edges may be slow. "
-                    "Consider edge_loading_method='csv' or 'auto' for large datasets."
-                )
 
             self.logger.info(f"  Using edge loading method: {loading_method}")
 
@@ -750,16 +755,13 @@ class AddressERService:
     
     def _create_edges(self, blocks: Dict[str, List[str]]) -> int:
         """
-        Create sameAs edges for duplicate addresses using optimized API batching.
-        
-        Optimized version that batches edges across blocks to reduce API calls.
-        Much faster than per-block insertion for large datasets.
+        Create sameAs edges for duplicate addresses, several batches at a time.
         
         Args:
             blocks: Dictionary mapping block keys to lists of address IDs
         
         Returns:
-            Number of edges created
+            Number of edges written; edges the server refuses are logged
         """
         # Ensure edge collection exists
         if not self.db.has_collection(self.edge_collection):
@@ -769,58 +771,43 @@ class AddressERService:
             self.logger.info(f"Truncating existing {self.edge_collection} collection...")
             self.db.collection(self.edge_collection).truncate()
         
-        # Calculate total edges (each block of n addresses creates n*(n-1)/2 edges)
-        total_edges = sum(
-            (len(addrs) * (len(addrs) - 1)) // 2
-            for addrs in blocks.values()
+        total_edges = sum(len(addrs) * (len(addrs) - 1) // 2 for addrs in blocks.values())
+        self.logger.info(
+            f"Creating {total_edges:,} edges from {len(blocks):,} blocks "
+            f"({self.edge_batch_size:,} per batch, {self.edge_write_workers} at a time)"
         )
-        
-        self.logger.info(f"Will create ~{total_edges:,} edges from {len(blocks):,} blocks")
-        self.logger.info(f"Using optimized batching (batch size: {self.edge_batch_size:,})")
-        
-        # Create edges in larger batches (across blocks)
-        edge_collection: EdgeCollection = self.db.collection(self.edge_collection)
-        edges_created = 0
-        batch = []
+
+        keys = SimilarityEdgeService(
+            db=self.db, edge_collection=self.edge_collection, auto_create_collection=False
+        )
         timestamp = datetime.now().isoformat()
-        
-        for block_key, addresses in blocks.items():
-            # Generate all pairs for this block
-            for i, addr1_id in enumerate(addresses):
-                for addr2_id in addresses[i + 1:]:
-                    batch.append({
-                        '_from': addr1_id,
-                        '_to': addr2_id,
+
+        def edges() -> Iterator[Dict[str, Any]]:
+            for block_key, addresses in blocks.items():
+                # Sorted, because a cluster returns a block's members in a different
+                # order on each run, which would turn some edges round.
+                for from_id, to_id in combinations(sorted(addresses), 2):
+                    yield {
+                        '_key': keys.edge_key(from_id, to_id),
+                        '_from': from_id,
+                        '_to': to_id,
                         'block_key': block_key,
                         'timestamp': timestamp,
-                        'type': 'address_sameAs'
-                    })
-                    
-                    # Insert when batch is full
-                    if len(batch) >= self.edge_batch_size:
-                        try:
-                            edge_collection.insert_many(batch)
-                            edges_created += len(batch)
-                            batch = []
-                            
-                            # Progress logging
-                            if edges_created % 100000 == 0:
-                                self.logger.info(f"  Created {edges_created:,} edges...")
-                        except Exception as e:
-                            self.logger.error(f"Failed to insert edge batch: {e}", exc_info=True)
-                            # Continue with next batch
-        
-        # Insert remaining edges
-        if batch:
-            try:
-                edge_collection.insert_many(batch)
-                edges_created += len(batch)
-            except Exception as e:
-                self.logger.error(f"Failed to insert final edge batch: {e}", exc_info=True)
-        
-        self.logger.info(f"[OK] Created {edges_created:,} sameAs edges")
-        
-        return edges_created
+                        'type': 'address_sameAs',
+                    }
+
+        result = write_edges(
+            self.db.collection(self.edge_collection),
+            edges(),
+            batch_size=self.edge_batch_size,
+            max_workers=self.edge_write_workers,
+            overwrite_mode='ignore',
+            logger=self.logger,
+        )
+        self.logger.info(f"[OK] Created {result.written:,} sameAs edges")
+        if result.failed:
+            self.logger.error(f"{result.failed:,} sameAs edges were not written")
+        return result.written
     
     def _create_edges_via_csv(
         self, 
@@ -830,8 +817,8 @@ class AddressERService:
         """
         Create sameAs edges by exporting to CSV and using arangoimport.
         
-        Much faster for large edge sets (>100K edges). Uses ArangoDB's native
-        bulk import tool for optimal performance.
+        About as fast as :meth:`_create_edges`, which needs neither the file nor the
+        tool.
         
         Args:
             blocks: Dictionary mapping block keys to lists of address IDs
