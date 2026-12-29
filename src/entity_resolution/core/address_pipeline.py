@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from arango.database import StandardDatabase
 
 from ..services.address_er_service import AddressERService
+from ..utils.constants import DEFAULT_EDGE_BATCH_SIZE, DEFAULT_EDGE_WRITE_WORKERS
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,8 @@ class AddressERPipeline:
             "shard_key_prefix_length": config.get("shard_key_prefix_length", 3),
             "edge_loading_method": config.get("edge_loading_method", "auto"),
             "edge_count_threshold_for_csv": config.get("edge_count_threshold_for_csv", 100_000),
+            "edge_batch_size": config.get("edge_batch_size", DEFAULT_EDGE_BATCH_SIZE),
+            "edge_write_workers": config.get("edge_write_workers", DEFAULT_EDGE_WRITE_WORKERS),
             "min_bm25_score": config.get("min_bm25_score", 2.0),
             "batch_size": config.get("batch_size", 5000),
         }

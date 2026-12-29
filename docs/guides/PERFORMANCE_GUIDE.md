@@ -138,6 +138,20 @@ entity_resolution:
 
 ---
 
+## Writing Edges
+
+Edges are written in batches of 1,000, four batches at a time. That needs no tool
+besides the database connection.
+
+- To put less load on a busy server, lower `max_workers` on `SimilarityEdgeService`, or
+  `edge_write_workers` in the address pipeline. `1` writes one batch after another.
+- A larger `batch_size` did not help in our measurements; writing in parallel did.
+- `arangoimport`, or AQL split into parallel queries, takes about as long. Avoid one
+  AQL query that inserts everything: it is slower, and holds the whole insert in
+  memory. [Writing edges](../BENCHMARKS.md#writing-edges) has the measurements.
+
+---
+
 ## Benchmarking
 
 ```bash

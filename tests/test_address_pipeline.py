@@ -2,7 +2,6 @@
 
 import pytest
 from unittest.mock import MagicMock, patch, call
-import logging
 
 from entity_resolution.core.address_pipeline import AddressERPipeline
 from entity_resolution.services.address_er_service import AddressERService
@@ -119,31 +118,6 @@ def test_auto_selects_api_when_edges_below_threshold():
 
     mock_api.assert_called_once()
     mock_csv.assert_not_called()
-
-
-def test_explicit_api_with_large_edge_count_logs_warning(caplog):
-    svc = _make_service(
-        edge_loading_method="api",
-        arangoimport_on_path=True,
-        edge_count_threshold_for_csv=10,
-    )
-
-    blocks = {"blk1": [f"addresses/{i}" for i in range(6)]}  # 15 edges > threshold 10
-    empty_skip_stats = {
-        "blocks_skipped_max_size": 0,
-        "largest_skipped_block_size": 0,
-        "skipped_block_samples": [],
-    }
-
-    with patch.object(svc, "_find_duplicate_addresses", return_value=(blocks, 6, empty_skip_stats)), \
-         patch.object(svc, "_create_edges", return_value=15):
-        with caplog.at_level(logging.WARNING):
-            svc.run(create_edges=True, cluster=False)
-
-    warning_messages = [r.message for r in caplog.records if r.levelno == logging.WARNING]
-    assert any("may be slow" in m for m in warning_messages), (
-        f"Expected a performance warning but got: {warning_messages}"
-    )
 
 
 def test_arangoimport_availability_controlled_by_shutil_which():

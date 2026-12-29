@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Writing edges is 2.6 to 3 times as fast.
+
+### Changed
+
+- Edges are written four batches at a time instead of one after another. A million
+  edges took 3.7 s instead of 11.0 s on one server, and 4.7 s instead of 12.2 s on a
+  sharded cluster ([measurements](docs/BENCHMARKS.md#writing-edges)). The stored edges
+  are the same: batches that contain the same pair still run in order. Set
+  `max_workers` on `SimilarityEdgeService`, or `edge_write_workers` in the address
+  pipeline, to change it; `1` restores the old behaviour. In a transaction, batches
+  still run one at a time.
+- `AddressERPipeline` accepts `edge_batch_size`, which it used to ignore.
+- Address edges inserted through the database connection get a `_key` made from their
+  pair, as similarity edges do.
+- The documentation no longer says that loading address edges through CSV and
+  `arangoimport` is 10-20 times faster. That was an estimate; measured, it takes about
+  as long as parallel inserts. The warning that recommended it is gone.
+
+### Fixed
+
+- An edge the server refuses is logged and no longer counted as created. Before,
+  `create_edges` and address matching counted it and said nothing.
+- When a batch of address edges failed, its edges were sent again with every later
+  edge, in a request that grew each time. A failed batch is now logged once.
+
 ## [3.15.12] - 2026-12-28
 
 Works with `column-fingerprints` 0.8.

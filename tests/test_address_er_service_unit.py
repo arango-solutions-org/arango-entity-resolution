@@ -27,7 +27,7 @@ class _FakeEdgeCollection:
     def truncate(self):
         self.truncated = True
 
-    def insert_many(self, docs):
+    def insert_many(self, docs, overwrite_mode=None):
         if self.fail_on_insert:
             raise RuntimeError("insert failed")
         self.inserted.extend(list(docs))
@@ -42,6 +42,9 @@ class _FakeDB:
         self.deleted_views: List[str] = []
         self.created_views: List[str] = []
         self.aql = _FakeAQL([])
+
+    def graphs(self):
+        return []
 
     def has_collection(self, name: str) -> bool:
         return name in self._collections

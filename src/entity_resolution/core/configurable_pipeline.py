@@ -1116,7 +1116,6 @@ class ConfigurableERPipeline:
             db=self.db,
             edge_collection=self.config.edge_collection,
             vertex_collection=self.config.collection_name,
-            batch_size=1000
         )
         
         # Caller metadata, then the scope: an edge must never claim a scope its
