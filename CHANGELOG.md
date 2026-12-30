@@ -37,6 +37,10 @@ Writing edges is 2.6 to 3 times as fast.
 - `validate_clusters` no longer reports a pair a steward rejected as an error.
 - An edge the server refuses is logged and no longer counted as created. Before,
   `create_edges` and address matching counted it and said nothing.
+- **LSH blocking returned only some of a bucket's pairs.** While putting one pair
+  in order it overwrote the record it was comparing, so the rest of the bucket was
+  compared with the wrong one: 50 identical records gave 150 pairs, not 1,225.
+  Rerun any resolution that used the `lsh` strategy; expect more candidate pairs.
 - When a batch of address edges failed, its edges were sent again with every later
   edge, in a request that grew each time. A failed batch is now logged once.
 - **`--host` and explicit host arguments win over `ARANGO_ENDPOINT`.** A command

@@ -27,6 +27,7 @@ Implementation Strategy:
 import logging
 import time
 import hashlib
+from itertools import combinations
 from typing import List, Dict, Any, Optional, Tuple
 from arango.database import StandardDatabase
 import numpy as np
@@ -378,32 +379,27 @@ class LSHBlockingStrategy(BlockingStrategy):
                 if len(doc_keys) < 2:
                     continue
                 
-                # Generate pairs within this bucket
-                for i, key1 in enumerate(doc_keys):
-                    for j, key2 in enumerate(doc_keys):
-                        if i >= j:  # Avoid self-pairs and duplicates
+                # Every unordered pair in the bucket. The keys are put in order
+                # in new names: swapping the loop's own variables made every
+                # later pair of that bucket use the wrong record, which lost
+                # pairs whenever keys were not already sorted.
+                for key_a, key_b in combinations(doc_keys, 2):
+                    # Apply blocking field constraint if specified
+                    if self.blocking_field:
+                        if doc_blocking_values[key_a] != doc_blocking_values[key_b]:
                             continue
-                        
-                        # Apply blocking field constraint if specified
-                        if self.blocking_field:
-                            if doc_blocking_values[key1] != doc_blocking_values[key2]:
-                                continue
-                        
-                        # Normalize pair (ensure key1 < key2)
-                        if key1 > key2:
-                            key1, key2 = key2, key1
-                        
-                        pair_tuple = (key1, key2)
-                        if pair_tuple not in seen_pairs:
-                            seen_pairs.add(pair_tuple)
-                            candidate_pairs.append({
-                                'doc1_key': key1,
-                                'doc2_key': key2,
-                                'lsh_hash': hash_code,
-                                'hash_table': table_idx,
-                                'method': 'lsh'
-                            })
-        
+
+                    pair_tuple = (key_a, key_b) if key_a < key_b else (key_b, key_a)
+                    if pair_tuple not in seen_pairs:
+                        seen_pairs.add(pair_tuple)
+                        candidate_pairs.append({
+                            'doc1_key': pair_tuple[0],
+                            'doc2_key': pair_tuple[1],
+                            'lsh_hash': hash_code,
+                            'hash_table': table_idx,
+                            'method': 'lsh'
+                        })
+
         # Normalize pairs (remove any remaining duplicates)
         candidate_pairs = self._normalize_pairs(candidate_pairs)
         
