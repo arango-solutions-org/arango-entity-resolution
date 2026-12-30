@@ -816,28 +816,40 @@ runs; the cluster has three DB servers, three shards and replication factor 2.
 
 | Method | One server | Sharded cluster |
 |---|---|---|
-| AQL, 25k edges per query x8 | 3.5 | 4.4 |
-| `SimilarityEdgeService`, 1k x4 | 3.7 | 4.7 |
-| `SimilarityEdgeService`, 10k x4 | 4.4 | 4.6 |
-| `AddressERService`, csv | 3.4 | 4.8 |
-| `AddressERService`, api | 4.2 | 5.3 |
-| stream to `arangoimport`, 18 threads | 3.6 | 4.9 |
-| stream to `arangoimport`, 2 threads | 7.8 | 7.3 |
-| `SimilarityEdgeService`, 1k x1 | 11.0 | 12.2 |
-| `SimilarityEdgeService`, 10k x1 | 11.9 | 11.4 |
+| AQL, 4 queries at once, commit every 1,000 | 3.2 | 3.6 |
+| AQL, 25k edges per query x8 | 3.6 | 5.6 |
+| `SimilarityEdgeService`, 1k x4 | 4.0 | 5.0 |
+| `SimilarityEdgeService`, 10k x4 | 4.6 | 4.4 |
+| `AddressERService`, csv | 3.9 | 5.4 |
+| `AddressERService`, api | 3.8 | 4.7 |
+| stream to `arangoimport`, 18 threads | 3.6 | 4.6 |
+| stream to `arangoimport`, 2 threads | 7.8 | 8.8 |
+| AQL, one query, commit every 1,000 | 9.1 | 10.4 |
+| `SimilarityEdgeService`, 1k x1 | 11.2 | 13.3 |
+| `SimilarityEdgeService`, 10k x1 | 12.4 | 10.5 |
 
 "1k x4" is batches of 1,000 edges, four at a time, which is the default. It was "1k x1"
-before, so writing is 2.6 to 3 times as fast. **Writing in parallel makes the
-difference; the batch size and the tool do not.** Every method that writes in parallel
-is within about a second of the others.
+before, so writing is 2.6 to 2.8 times as fast. **Writing in parallel makes the
+difference; the batch size and the tool matter much less.** On the cluster, several
+methods took up to twice as long in one round as in another, so read small gaps there
+as ties.
+
+If the edges can be computed in AQL from records already in the database, AQL is a good
+choice: nothing travels to a client and back. Split the work by key range, run about
+four queries at once, and set `intermediateCommitCount` to 1,000. The library writes
+from Python because it computes its scores there.
+
+With `intermediateCommitCount`, a query that fails leaves the edges it had already
+committed. Give each edge a `_key` made from its pair and use `overwriteMode: "ignore"`,
+and running it again completes the job.
 
 Two AQL forms to avoid at this size:
 
-- **One query that inserts everything** took 19.9 s on one server. On the cluster it
-  failed: the DB servers, limited to 2.5 GB each, were killed for lack of memory. With
-  `exclusive: true` it took 12.0 s and 11.1 s. These are single runs.
-- **`UPSERT` on `_from` and `_to`** took 2.3 s for 99,990 edges on one server and
-  123.7 s on the cluster (single runs). Give each edge a `_key` made from its pair and
+- **One query with the default options** took 21.3 s on one server. On the cluster it
+  failed: two DB servers, limited to 2.5 GB each, were killed for lack of memory. With
+  `exclusive: true` it took 11.5 s and 11.4 s. These are single runs.
+- **`UPSERT` on `_from` and `_to`** took 2.2 s for 99,990 edges on one server and
+  158.9 s on the cluster (single runs). Give each edge a `_key` made from its pair and
   use `overwriteMode: "ignore"` instead.
 
 On a cluster, `COLLECT ... INTO` returns a group's members in a different order on each

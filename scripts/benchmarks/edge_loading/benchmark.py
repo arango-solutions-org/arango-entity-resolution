@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import statistics
@@ -17,7 +18,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from arango import ArangoClient
 from arango.http import DefaultHTTPClient
@@ -115,17 +116,18 @@ class Benchmark:
 
     # --- in AQL ------------------------------------------------------------
 
-    def aql(self, write: str, where: str = "", **bind_vars: Any) -> None:
-        self.db.aql.execute(AQL_PAIRS.format(where=where) + write, bind_vars=bind_vars)
+    def aql(self, write: str, where: str = "", commit_every: Optional[int] = None, **bind_vars: Any) -> None:
+        self.db.aql.execute(AQL_PAIRS.format(where=where) + write, bind_vars=bind_vars,
+                            intermediate_commit_count=commit_every)
 
-    def aql_in_parts(self, edges_per_query: int, parallel: int) -> None:
+    def aql_in_parts(self, edges_per_query: int, parallel: int, commit_every: Optional[int] = None) -> None:
         blocks = list(self.db.aql.execute("FOR r IN records COLLECT b = r.block RETURN b", batch_size=100_000))
-        step = edges_per_query // PAIRS_PER_BLOCK
+        step = math.ceil(edges_per_query / PAIRS_PER_BLOCK)
         parts = [(blocks[i], blocks[min(i + step, len(blocks)) - 1]) for i in range(0, len(blocks), step)]
         insert = AQL_INSERT.format(options=IGNORE)
         with ThreadPoolExecutor(parallel) as pool:
             list(pool.map(lambda p: self.aql(insert, "FILTER r.block >= @lo AND r.block <= @hi",
-                                             lo=p[0], hi=p[1]), parts))
+                                             commit_every, lo=p[0], hi=p[1]), parts))
 
     # --- measuring ---------------------------------------------------------
 
@@ -141,6 +143,10 @@ class Benchmark:
             "stream to arangoimport, 2 threads": lambda: self.stream_to_arangoimport(2),
             f"stream to arangoimport, {cores} threads": lambda: self.stream_to_arangoimport(cores),
             "AQL, 25k edges per query x8": lambda: self.aql_in_parts(25_000, 8),
+            "AQL, 4 queries at once, commit every 1,000":
+                lambda: self.aql_in_parts(math.ceil(self.edges / 4), 4, commit_every=1000),
+            "AQL, one query, commit every 1,000":
+                lambda: self.aql(AQL_INSERT.format(options=IGNORE), commit_every=1000),
         }
 
     def large_transactions(self) -> Dict[str, Callable[[], None]]:

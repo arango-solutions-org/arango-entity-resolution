@@ -7,12 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Writing edges is 2.6 to 3 times as fast.
+Writing edges is 2.6 to 2.8 times as fast.
 
 ### Changed
 
 - Edges are written four batches at a time instead of one after another. A million
-  edges took 3.7 s instead of 11.0 s on one server, and 4.7 s instead of 12.2 s on a
+  edges took 4.0 s instead of 11.2 s on one server, and 5.0 s instead of 13.3 s on a
   sharded cluster ([measurements](docs/BENCHMARKS.md#writing-edges)). The stored edges
   are the same: batches that contain the same pair still run in order. Set
   `max_workers` on `SimilarityEdgeService`, or `edge_write_workers` in the address

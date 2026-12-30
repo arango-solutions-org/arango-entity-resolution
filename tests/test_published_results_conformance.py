@@ -247,7 +247,8 @@ def _edge_loading(target: str) -> Dict[str, dict]:
 def test_edge_loading_table_matches_artifact() -> None:
     single, cluster = _edge_loading("single-server"), _edge_loading("sharded-cluster")
     rows = _table_after(BENCHMARKS, "## Writing edges", "| Method |")
-    assert {r[0].replace("`", "") for r in rows} == {n for n in single if "one query" not in n and "UPSERT" not in n}
+    assert {r[0].replace("`", "") for r in rows} == set(single) - {
+        "AQL, one query", "AQL, one query, exclusive", "AQL UPSERT"}
     for method, on_single, on_cluster in rows:
         name = method.replace("`", "")
         assert _agrees(on_single, single[name]["median_seconds"]), (name, on_single)
@@ -263,6 +264,8 @@ def test_edge_loading_prose_figures_match_artifact() -> None:
     assert (f"it took {single[exclusive]['median_seconds']:.1f} s and "
             f"{cluster[exclusive]['median_seconds']:.1f} s") in section
     assert f"{cluster[upsert]['median_seconds']:.1f} s on the cluster" in section
+    killed = _artifact("benchmark_results_edge_loading.json")["runs"][-1]["db_servers_killed_for_lack_of_memory"]
+    assert killed == 2 and "two DB servers, limited to 2.5 GB each, were killed" in section
     old, new = "SimilarityEdgeService, 1k x1", "SimilarityEdgeService, 1k x4"
     speedups = [t[old]["median_seconds"] / t[new]["median_seconds"] for t in (cluster, single)]
-    assert [round(s, 1) for s in speedups] == [2.6, 3.0]
+    assert [round(s, 1) for s in speedups] == [2.6, 2.8]
