@@ -82,6 +82,28 @@ With one shared token, every steward is the same person to the audit trail. Set
 `ER_UI_REVIEWERS` to give each reviewer a token of their own, as comma-separated
 `token=Name` pairs; their name is then recorded on their decisions.
 
+Without a token, on loopback, the UI answers only to `localhost`, `127.0.0.1`
+and `::1`, and refuses writes sent by a page on another site. If you reach it
+through a proxy under another name, list that name:
+
+```bash
+export ER_UI_ALLOWED_HOSTS=er.example.com    # comma-separated, no port
+```
+
+### LLM settings in Workbench pipeline runs
+
+A pipeline run sends record pairs, and the API key held in the variable named by
+`active_learning.llm.api_key_env`, to `active_learning.llm.base_url`. A run
+started from the Workbench may use only its provider's own address and key
+variable. To allow others, name them when you start the server:
+
+```bash
+export ER_UI_LLM_BASE_URLS=https://llm.internal/v1
+export ER_UI_LLM_API_KEY_ENVS=LLM_GATEWAY_KEY
+```
+
+Configs run with `arango-er run` are not restricted.
+
 ---
 
 ## Production Deployment

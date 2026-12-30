@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+import re
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
@@ -93,6 +94,50 @@ async def pipeline_history(
     return {"runs": list(cursor), "total": total}
 
 
+#: The environment variable each provider's own key is conventionally kept in.
+_PROVIDER_KEY_ENVS = {
+    "openrouter": "OPENROUTER_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+}
+
+
+def _refused_llm_setting(config: Dict[str, Any], state: Any) -> Optional[str]:
+    """Why a config sent over HTTP may not choose this LLM, or None if it may.
+
+    A run sends the record pairs, and the value of the ``api_key_env`` variable,
+    to ``base_url``. Whoever may start a run could therefore name any server
+    variable, the database password included, and an address of their own. The
+    person who starts the server decides both; a config run from the command
+    line is theirs already and is not checked.
+    """
+    from entity_resolution.config.er_config import ERPipelineConfig
+
+    try:
+        active = ERPipelineConfig.from_dict(config).active_learning
+    except Exception:
+        return None  # the run fails on the same error and records it
+    # LiteLLM calls a URL given as the model name (huggingface/https://...).
+    if re.search(r"https?:|://", active.effective_model_string() or "", re.IGNORECASE):
+        return "active_learning model must be a model name, not a URL"
+    llm = active.llm
+    if llm is None:
+        return None
+    if llm.base_url not in (None, llm.PROVIDER_BASE_URLS.get(llm.provider), *state.llm_base_urls):
+        return (
+            "active_learning.llm.base_url is not an address this server allows. "
+            "Start it with the address in ER_UI_LLM_BASE_URLS, or run this config "
+            "with arango-er run"
+        )
+    if llm.api_key_env not in (None, _PROVIDER_KEY_ENVS.get(llm.provider), *state.llm_api_key_envs):
+        return (
+            "active_learning.llm.api_key_env is not a variable this server allows. "
+            "Start it with the name in ER_UI_LLM_API_KEY_ENVS, or run this config "
+            "with arango-er run"
+        )
+    return None
+
+
 @router.post("/run")
 async def run_pipeline(
     request: Request,
@@ -102,6 +147,9 @@ async def run_pipeline(
     """Start a pipeline run in the background. Returns a run_id."""
     if request.app.state.readonly:
         raise HTTPException(status_code=403, detail="Read-only mode")
+    refusal = _refused_llm_setting(body.config, request.app.state)
+    if refusal:
+        raise HTTPException(status_code=400, detail=refusal)
 
     db = _db(request)
     run_meta = start_run_record(db, body.config)
