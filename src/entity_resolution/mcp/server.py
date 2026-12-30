@@ -133,12 +133,15 @@ def run_sse_server(*, host: str, port: int, auth_token: Optional[str] = None) ->
 
 def _conn() -> Dict[str, Any]:
     """Read connection settings from environment variables."""
+    from entity_resolution.utils.connection_env import connection_from_env, first_env
+
+    server = connection_from_env(prefer_endpoint=True)
     return dict(
-        host=os.getenv("ARANGO_HOST", "localhost"),
-        port=int(os.getenv("ARANGO_PORT", "8529")),
-        username=os.getenv("ARANGO_USERNAME", "root"),
-        password=os.getenv("ARANGO_PASSWORD", os.getenv("ARANGO_ROOT_PASSWORD", "")),
-        database=os.getenv("ARANGO_DATABASE", "_system"),
+        host=server["host"],
+        port=server["port"],
+        username=server["username"],
+        password=server["password"],
+        database=first_env("ARANGO_DATABASE") or "_system",
     )
 
 

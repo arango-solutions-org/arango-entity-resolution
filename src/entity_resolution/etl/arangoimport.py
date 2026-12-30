@@ -15,7 +15,8 @@ import shutil
 import subprocess
 from typing import Any, Optional
 
-from ..utils.constants import DEFAULT_HOST, DEFAULT_PORT, DEFAULT_USERNAME, DEFAULT_DATABASE
+from ..utils.connection_env import connection_from_env, first_env, server_url
+from ..utils.constants import DEFAULT_DATABASE
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +106,8 @@ def get_arangoimport_connection_args(
     for something else would send the import to a different server than the
     caller is reading from.
 
-    Without *db*, the values come from environment variables (``ARANGO_HOST``,
+    Without *db*, the values come from environment variables (``ARANGO_HOST``
+    or the server in ``ARANGO_ENDPOINT``,
     ``ARANGO_PORT``, ``ARANGO_USERNAME``, ``ARANGO_PASSWORD``,
     ``ARANGO_DATABASE`` and their ``ARANGO_DB_*``/``ARANGO_ROOT_*`` aliases),
     then the defaults (``localhost:8529``, ``root``, empty password,
@@ -126,17 +128,12 @@ def get_arangoimport_connection_args(
     if db is not None:
         return _connection_args_from_db(db)
 
-    host = os.getenv("ARANGO_HOST", os.getenv("ARANGO_DB_HOST", DEFAULT_HOST))
-    port = int(os.getenv("ARANGO_PORT", os.getenv("ARANGO_DB_PORT", str(DEFAULT_PORT))))
-    username = os.getenv("ARANGO_USERNAME", os.getenv("ARANGO_ROOT_USERNAME", DEFAULT_USERNAME))
-    password = os.getenv("ARANGO_PASSWORD", os.getenv("ARANGO_ROOT_PASSWORD", ""))
-    database = os.getenv("ARANGO_DATABASE", os.getenv("ARANGO_DB_NAME", DEFAULT_DATABASE))
-
+    server = connection_from_env()
     return {
-        "endpoint": f"http://{host}:{port}",
-        "username": username,
-        "password": password,
-        "database": database,
+        "endpoint": server_url(server["host"], server["port"], server["tls"]),
+        "username": server["username"],
+        "password": server["password"],
+        "database": first_env("ARANGO_DATABASE", "ARANGO_DB_NAME") or DEFAULT_DATABASE,
     }
 
 

@@ -134,13 +134,15 @@ def test_the_demo_pins_every_connection_variable_so_an_inherited_endpoint_cannot
     assert "ARANGO_HOSTS" not in env and "ARANGO_TLS" not in env
     assert env["ARANGO_PASSWORD"] == env["ARANGO_ROOT_PASSWORD"] == "demo"
     assert env["ARANGO_DATABASE"] == env["ARANGO_DB_NAME"] == "aer_demo"
-    # The seam that used to let an inherited endpoint outrank the demo server.
+    # The seam where an inherited endpoint outranks an inherited host.
     import os
     saved = dict(os.environ)
     try:
         os.environ.clear()
         os.environ.update(env)
-        assert get_arango_hosts("anything", 1) == "http://127.0.0.1:40123"
+        from entity_resolution.mcp.server import _conn
+        conn = _conn()
+        assert get_arango_hosts(conn["host"], conn["port"]) == "http://127.0.0.1:40123"
     finally:
         os.environ.clear()
         os.environ.update(saved)

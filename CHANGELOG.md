@@ -31,9 +31,19 @@ Writing edges is 2.6 to 3 times as fast.
   `create_edges` and address matching counted it and said nothing.
 - When a batch of address edges failed, its edges were sent again with every later
   edge, in a request that grew each time. A failed batch is now logged once.
+- **`--host` and explicit host arguments win over `ARANGO_ENDPOINT`.** A command
+  given `--host localhost` connected to the environment's server.
+- The CLI, the MCP server and `arangoimport` accept the same variables for the
+  server and the user. An empty `ARANGO_PORT` means the default port.
 
 ### Security
 
+- **An `https://` `ARANGO_ENDPOINT` is no longer contacted over `http`.** The CLI
+  and the Python API dropped the scheme and sent the password unencrypted. They
+  and `arangoimport` now also honour `ARANGO_TLS`.
+- **Importing the package no longer loads a `.env` file.** LiteLLM did that as a
+  side effect, which could point a connection at another server. If you relied on
+  it for your LLM key, export the key, or load the file yourself.
 - **A crafted `Host` header no longer skips the Workbench's token check.** It did
   with Starlette 1.0.0 and earlier; the `ui` extra now needs 1.0.1 or later.
 - **A Workbench without a token refuses other websites.** On loopback it answers

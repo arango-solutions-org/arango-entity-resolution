@@ -34,10 +34,9 @@ PREFERRED_OLLAMA_MODEL = "llama3.1:8b"
 DEMO_MARKER = "er_demo_marker"
 
 
-#: Every variable this library reads a connection from. ``ARANGO_ENDPOINT``
-#: outranks an explicit host and port (``mcp.connection.get_arango_hosts``), and
-#: several Workbench routes open their own connections, so a demo that left an
-#: inherited endpoint in place would show, and edit, another server.
+#: Every variable this library reads a connection from. The MCP server prefers
+#: ``ARANGO_ENDPOINT`` to ``ARANGO_HOST``, so a demo that left an inherited
+#: endpoint in place would show, and edit, another server.
 _CONNECTION_ENV = {
     "url": ("ARANGO_ENDPOINT",),
     "host": ("ARANGO_HOST", "ARANGO_DB_HOST"),
