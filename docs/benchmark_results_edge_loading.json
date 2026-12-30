@@ -10,94 +10,114 @@
       "replication_factor": 1,
       "methods": [
         {
-          "method": "AddressERService, csv",
-          "median_seconds": 3.42,
+          "method": "AQL, 4 queries at once, commit every 1,000",
+          "median_seconds": 3.17,
           "seconds": [
-            3.31,
             3.42,
-            3.77
+            3.17,
+            3.07
           ],
-          "edges_per_second": 292385
-        },
-        {
-          "method": "AQL, 25k edges per query x8",
-          "median_seconds": 3.51,
-          "seconds": [
-            3.64,
-            3.51,
-            3.41
-          ],
-          "edges_per_second": 284887
+          "edges_per_second": 315443
         },
         {
           "method": "stream to arangoimport, 18 threads",
-          "median_seconds": 3.6,
+          "median_seconds": 3.58,
           "seconds": [
-            3.46,
-            3.6,
-            3.76
+            3.58,
+            3.22,
+            3.62
           ],
-          "edges_per_second": 277765
+          "edges_per_second": 279317
         },
         {
-          "method": "SimilarityEdgeService, 1k x4",
-          "median_seconds": 3.68,
+          "method": "AQL, 25k edges per query x8",
+          "median_seconds": 3.59,
           "seconds": [
-            3.68,
-            3.71,
-            3.68
+            3.59,
+            3.51,
+            3.66
           ],
-          "edges_per_second": 271727
+          "edges_per_second": 278539
         },
         {
           "method": "AddressERService, api",
-          "median_seconds": 4.15,
+          "median_seconds": 3.77,
           "seconds": [
-            4.23,
+            4.32,
             3.72,
-            4.15
+            3.77
           ],
-          "edges_per_second": 240953
+          "edges_per_second": 265240
+        },
+        {
+          "method": "AddressERService, csv",
+          "median_seconds": 3.85,
+          "seconds": [
+            3.85,
+            3.87,
+            3.15
+          ],
+          "edges_per_second": 259729
+        },
+        {
+          "method": "SimilarityEdgeService, 1k x4",
+          "median_seconds": 3.95,
+          "seconds": [
+            4.45,
+            3.95,
+            3.38
+          ],
+          "edges_per_second": 253153
         },
         {
           "method": "SimilarityEdgeService, 10k x4",
-          "median_seconds": 4.4,
+          "median_seconds": 4.58,
           "seconds": [
-            4.45,
+            4.95,
             4.4,
-            4.33
+            4.58
           ],
-          "edges_per_second": 227262
+          "edges_per_second": 218331
         },
         {
           "method": "stream to arangoimport, 2 threads",
-          "median_seconds": 7.77,
+          "median_seconds": 7.83,
           "seconds": [
-            7.14,
-            7.77,
-            7.8
+            8.03,
+            7.83,
+            7.79
           ],
-          "edges_per_second": 128694
+          "edges_per_second": 127708
+        },
+        {
+          "method": "AQL, one query, commit every 1,000",
+          "median_seconds": 9.11,
+          "seconds": [
+            12.08,
+            9.11,
+            8.29
+          ],
+          "edges_per_second": 109765
         },
         {
           "method": "SimilarityEdgeService, 1k x1",
-          "median_seconds": 11.04,
+          "median_seconds": 11.17,
           "seconds": [
-            10.83,
-            11.1,
-            11.04
+            13.47,
+            11.17,
+            9.91
           ],
-          "edges_per_second": 90576
+          "edges_per_second": 89521
         },
         {
           "method": "SimilarityEdgeService, 10k x1",
-          "median_seconds": 11.92,
+          "median_seconds": 12.41,
           "seconds": [
-            13.11,
-            11.92,
-            11.88
+            15.61,
+            12.41,
+            12.17
           ],
-          "edges_per_second": 83889
+          "edges_per_second": 80577
         }
       ],
       "failures": []
@@ -111,11 +131,11 @@
       "methods": [
         {
           "method": "AQL UPSERT",
-          "median_seconds": 2.25,
+          "median_seconds": 2.18,
           "seconds": [
-            2.25
+            2.18
           ],
-          "edges_per_second": 44440
+          "edges_per_second": 45867
         }
       ],
       "failures": []
@@ -129,19 +149,19 @@
       "methods": [
         {
           "method": "AQL, one query, exclusive",
-          "median_seconds": 11.96,
+          "median_seconds": 11.47,
           "seconds": [
-            11.96
+            11.47
           ],
-          "edges_per_second": 83608
+          "edges_per_second": 87180
         },
         {
           "method": "AQL, one query",
-          "median_seconds": 19.88,
+          "median_seconds": 21.28,
           "seconds": [
-            19.88
+            21.28
           ],
-          "edges_per_second": 50300
+          "edges_per_second": 46990
         }
       ],
       "failures": []
@@ -154,94 +174,114 @@
       "replication_factor": 2,
       "methods": [
         {
-          "method": "AQL, 25k edges per query x8",
-          "median_seconds": 4.35,
+          "method": "AQL, 4 queries at once, commit every 1,000",
+          "median_seconds": 3.55,
           "seconds": [
-            5.75,
-            4.35,
-            4.19
+            3.2,
+            3.55,
+            6.39
           ],
-          "edges_per_second": 229875
+          "edges_per_second": 281677
         },
         {
           "method": "SimilarityEdgeService, 10k x4",
-          "median_seconds": 4.64,
+          "median_seconds": 4.36,
           "seconds": [
-            5.12,
-            4.58,
-            4.64
+            4.22,
+            5.66,
+            4.36
           ],
-          "edges_per_second": 215508
-        },
-        {
-          "method": "SimilarityEdgeService, 1k x4",
-          "median_seconds": 4.69,
-          "seconds": [
-            5.07,
-            4.6,
-            4.69
-          ],
-          "edges_per_second": 213210
-        },
-        {
-          "method": "AddressERService, csv",
-          "median_seconds": 4.76,
-          "seconds": [
-            4.8,
-            4.76,
-            3.99
-          ],
-          "edges_per_second": 210075
+          "edges_per_second": 229347
         },
         {
           "method": "stream to arangoimport, 18 threads",
-          "median_seconds": 4.89,
+          "median_seconds": 4.55,
           "seconds": [
-            5.27,
-            4.49,
-            4.89
+            3.68,
+            4.55,
+            4.96
           ],
-          "edges_per_second": 204490
+          "edges_per_second": 219770
         },
         {
           "method": "AddressERService, api",
-          "median_seconds": 5.26,
+          "median_seconds": 4.65,
           "seconds": [
-            5.81,
-            5.26,
-            4.71
+            4.09,
+            4.84,
+            4.65
           ],
-          "edges_per_second": 190106
+          "edges_per_second": 215044
+        },
+        {
+          "method": "SimilarityEdgeService, 1k x4",
+          "median_seconds": 5.04,
+          "seconds": [
+            4.24,
+            5.04,
+            9.0
+          ],
+          "edges_per_second": 198404
+        },
+        {
+          "method": "AddressERService, csv",
+          "median_seconds": 5.44,
+          "seconds": [
+            4.15,
+            5.44,
+            8.79
+          ],
+          "edges_per_second": 183815
+        },
+        {
+          "method": "AQL, 25k edges per query x8",
+          "median_seconds": 5.55,
+          "seconds": [
+            3.91,
+            5.72,
+            5.55
+          ],
+          "edges_per_second": 180172
         },
         {
           "method": "stream to arangoimport, 2 threads",
-          "median_seconds": 7.29,
+          "median_seconds": 8.8,
           "seconds": [
-            7.93,
-            7.29,
-            6.29
+            9.16,
+            8.8,
+            7.14
           ],
-          "edges_per_second": 137168
+          "edges_per_second": 113631
+        },
+        {
+          "method": "AQL, one query, commit every 1,000",
+          "median_seconds": 10.38,
+          "seconds": [
+            12.88,
+            10.38,
+            9.61
+          ],
+          "edges_per_second": 96335
         },
         {
           "method": "SimilarityEdgeService, 10k x1",
-          "median_seconds": 11.37,
+          "median_seconds": 10.49,
           "seconds": [
-            12.86,
-            10.82,
-            11.37
+            9.51,
+            10.49,
+            11.08
           ],
-          "edges_per_second": 87947
+          "edges_per_second": 95325
         },
         {
           "method": "SimilarityEdgeService, 1k x1",
-          "median_seconds": 12.23,
+          "median_seconds": 13.28,
           "seconds": [
-            15.39,
-            12.23,
-            10.63
+            12.72,
+            13.28,
+            16.89
           ],
-          "edges_per_second": 81762
+          "edges_per_second": 75298
         }
       ],
       "failures": []
@@ -255,11 +295,11 @@
       "methods": [
         {
           "method": "AQL UPSERT",
-          "median_seconds": 123.73,
+          "median_seconds": 158.93,
           "seconds": [
-            123.73
+            158.93
           ],
-          "edges_per_second": 808
+          "edges_per_second": 629
         }
       ],
       "failures": []
@@ -273,20 +313,20 @@
       "methods": [
         {
           "method": "AQL, one query, exclusive",
-          "median_seconds": 11.11,
+          "median_seconds": 11.37,
           "seconds": [
-            11.11
+            11.37
           ],
-          "edges_per_second": 90005
+          "edges_per_second": 87947
         }
       ],
       "failures": [
         {
           "method": "AQL, one query",
-          "error": "[HTTP 503][ERR 1478] AQL: Error message received from cluster node 'server:PRMR-b70e13e3-4626-408e-9bba-e38ffb3c0042': A cluster backend which was required for the operation could not be reached [node"
+          "error": "[HTTP 503][ERR 1478] AQL: Error message received from cluster node 'server:PRMR-6ba34e10-5c62-411d-a114-269bf66233b0': A cluster backend which was required for the operation could not be reached [node"
         }
       ],
-      "db_servers_killed_for_lack_of_memory": 3
+      "db_servers_killed_for_lack_of_memory": 2
     }
   ]
 }
