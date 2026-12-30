@@ -60,7 +60,7 @@ a reading of the code — most of them all three.
   - Tests with "benchmark" in their name used to be marked `performance` by
     `conftest.py` and silently excluded from `-m unit`. Only an explicit marker
     does that now, so check that a new one belongs there.
-  - The same commit (`ac6bbd8`) is green on the fork and red on arango-solutions:
+  - The same commit (`ebe44ac`) is green on the fork and red on arango-solutions:
     a later re-run (attempt 2) failed collecting `tests/test_test_environment_safety.py`,
     whose `from tests.conftest import …` works only when another test module has
     already put the repo root on `sys.path`. **Both repos run CI on every push,

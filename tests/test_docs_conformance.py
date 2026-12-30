@@ -114,7 +114,7 @@ def _readme_python_result_paths() -> list:
 
 def test_readme_python_quickstart_reads_keys_a_real_run_returns() -> None:
     """The quick start printed results['blocking']['candidates_found'] until
-    a7a16b1, a key run() has never returned, so the first thing a reader ran
+    c320428, a key run() has never returned, so the first thing a reader ran
     raised KeyError. The docstring was no guide either: it still lists a
     'blocks_found' key that run() does not produce. So this runs the real
     pipeline, on the README's own config, against the strict database fake

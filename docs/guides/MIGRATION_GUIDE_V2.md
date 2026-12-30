@@ -96,7 +96,7 @@ git pull origin main
 ```bash
 cd ~/code/arango-entity-resolution
 git log --oneline -1
-# Should show: 5c89951 feat: Add v2.x enhancements - cross-collection matching
+# Should show: 95eadca feat: Add v2.x enhancements - cross-collection matching
 ```
 
 ### Step 2: Check Dependencies (No Changes Needed!)
@@ -588,7 +588,7 @@ git pull origin main
 
 # Verify version
 git log --oneline -1
-# Should show: 5c89951 or later
+# Should show: 95eadca or later
 ```
 
 **Issue 2: View Not Found**
@@ -666,7 +666,7 @@ threshold=0.80, # Higher threshold = fewer candidates
 ```bash
 cd ~/code/arango-entity-resolution
 git pull origin main
-git log --oneline -1 # Verify: 5c89951
+git log --oneline -1 # Verify: 95eadca
 ```
 
 ### 2. **Create Feature Branch** (2 minutes)
@@ -732,6 +732,6 @@ git checkout -b feature/use-library-cross-collection
 
 **Document Version:** 1.0 
 **Date:** December 2, 2025 
-**Library Version:** v2.x (commit 5c89951) 
+**Library Version:** v2.x (commit 95eadca) 
 **Status:** Ready for customer review 
 

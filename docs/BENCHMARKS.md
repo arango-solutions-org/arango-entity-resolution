@@ -230,7 +230,7 @@ at 256 tokens, verbose models ran past it mid-JSON, and the truncated verdict wa
 discarded as unparseable. Raising the cap took parse failures from 57 to 1. Terse
 models barely triggered it (Opus lost 5, llama none), so it was invisible until a
 verbose model was tried — and any measurement taken through one was silently
-computed on whichever subset happened to answer briefly. Fixed in `908b108`;
+computed on whichever subset happened to answer briefly. Fixed in `a90e04e`;
 the budget is now `max_response_tokens`, defaulting to 1024.
 
 The November re-run exposed two more. The reconstructed script counted a reply

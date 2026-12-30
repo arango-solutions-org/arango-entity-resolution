@@ -13,11 +13,11 @@
 ### Timeline of Events
 
 1. **You started working** on v2.x enhancements (cross-collection matching)
-- Base commit: `58b62de` (WCC WITH clause fix)
+- Base commit: `1076fc8` (WCC WITH clause fix)
 - Local changes: Adding new blocking strategies and services
 
 2. **Meanwhile, v3.0 was released to remote** (7 new commits)
-- Commits: `460c6b4` -> `0ccee7d`
+- Commits: `2d07678` -> `7b36d2e`
 - Added: AddressERService, pipeline_utils, ER config system, extensive tests
 - Modified: Same files we were working on
 
