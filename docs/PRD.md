@@ -40,6 +40,7 @@ Provide a practical, ArangoDB-native entity-resolution toolkit that supports:
 - Weighted similarity scoring with configurable field weights
 - Config-driven pipelines via `ERPipelineConfig` and `ConfigurableERPipeline`
 - Similarity edge creation and WCC clustering with pluggable backends
+- Edges are written in parallel batches, and the stored result is the same as writing them in order: batches holding the same edge key never run at the same time, and batches in a transaction run one at a time. An edge the server refuses, or in a batch that fails, is logged and never counted as created
 - Golden-record persistence support
 
 ### Clustering Backend Abstraction (3.3.0–3.5.0)
@@ -326,6 +327,16 @@ authorization.
 filesystem path. Exports are written to a directory the server owns, requests
 name files only by bare generated names, and the download route serves only files
 that directory contains. Unknown request fields are rejected rather than ignored.
+
+**Request trust.** Access checks are made on the path the router serves, never on
+one rebuilt from the `Host` header. When the Workbench runs on loopback without a
+token, it answers only to loopback host names and those the operator lists in
+`ER_UI_ALLOWED_HOSTS`, and refuses writes and WebSocket connections sent by a page
+on another site. A pipeline run started over HTTP must not choose where records or
+credentials are sent: its LLM address and API-key variable must be the provider's
+own or ones the operator allowed when starting the server (`ER_UI_LLM_BASE_URLS`,
+`ER_UI_LLM_API_KEY_ENVS`). Configurations run from the command line are not
+restricted.
 
 ---
 
