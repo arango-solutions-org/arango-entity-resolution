@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from entity_resolution.utils.constants import __version__
 from .auth import extract_request_token, resolve_reviewer, token_is_accepted
+from .hosts import RequestSourceMiddleware
 
 from .routes import (
     collections,
@@ -45,6 +46,18 @@ def frontend_installed(static_dir: Optional[Path] = None) -> bool:
     return ((static_dir or _STATIC_DIR) / "index.html").is_file()
 
 
+def _routed_path(request: Request) -> str:
+    """The path the router matches on, which is the one access rules must judge.
+
+    Not ``request.url.path``: that is parsed back out of a URL built from the
+    ``Host`` header, and Starlette before 1.0.1 let ``Host: localhost/x?`` turn
+    it into ``/x`` while the router still served ``/api/...``.
+    """
+    path: str = request.scope["path"]
+    root: str = request.scope.get("root_path", "")
+    return path[len(root):] if root and path.startswith(f"{root}/") else path
+
+
 def create_app(
     db: Any,
     *,
@@ -56,6 +69,9 @@ def create_app(
     reviewers: Optional[dict[str, str]] = None,
     rate_limit: Optional[int] = None,
     default_collection: Optional[str] = None,
+    allowed_hosts: Optional[List[str]] = None,
+    llm_base_urls: Optional[List[str]] = None,
+    llm_api_key_envs: Optional[List[str]] = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application.
 
@@ -85,6 +101,14 @@ def create_app(
         via ``Authorization: Bearer <token>`` / ``X-API-Key`` header (or a
         ``token`` query parameter for WebSockets).  When ``None`` the API is
         unauthenticated (intended for trusted localhost use only).
+    allowed_hosts:
+        Host names (without a port) this app answers to. Requests for any other
+        host, and writes sent by a page on another site, get 403. ``None``
+        checks nothing. ``arango-er ui`` sets it whenever there is no token on a
+        loopback bind; set it yourself if you serve the app without a token.
+    llm_base_urls, llm_api_key_envs:
+        LLM endpoints, and environment variables holding LLM keys, that a
+        pipeline run started over HTTP may name besides its provider's own.
     """
     app = FastAPI(
         title="Entity Resolution UI",
@@ -100,6 +124,8 @@ def create_app(
     app.state.auth_token = auth_token or None
     app.state.reviewers = reviewers or {}
     app.state.rate_limit = rate_limit if (rate_limit and rate_limit > 0) else None
+    app.state.llm_base_urls = list(llm_base_urls or [])
+    app.state.llm_api_key_envs = list(llm_api_key_envs or [])
     app.state.pipeline_runs: dict[str, dict[str, Any]] = {}
 
     origins = allowed_origins or []
@@ -114,7 +140,7 @@ def create_app(
     @app.middleware("http")
     async def check_db_connection(request: Request, call_next):
         """Return 503 for API calls when no database is connected."""
-        path = request.url.path
+        path = _routed_path(request)
         if path.startswith("/api/") and path != "/api/health" and app.state.db is None:
             return JSONResponse(
                 {"detail": "No database connection. Start ArangoDB and restart with connection options."},
@@ -133,7 +159,7 @@ def create_app(
         """
         token = app.state.auth_token
         if token and request.method != "OPTIONS":
-            path = request.url.path
+            path = _routed_path(request)
             if path.startswith("/api/") and path != "/api/health":
                 provided = extract_request_token(request.headers)
                 if not token_is_accepted(provided, token, app.state.reviewers):
@@ -149,7 +175,7 @@ def create_app(
     @app.middleware("http")
     async def rate_limiter(request: Request, call_next):
         limit = app.state.rate_limit
-        path = request.url.path
+        path = _routed_path(request)
         if limit and request.method != "OPTIONS" and path.startswith("/api/") and path != "/api/health":
             import time
 
@@ -168,6 +194,12 @@ def create_app(
                 )
             bucket.append(now)
         return await call_next(request)
+
+    # Added after the rest, so it runs before them, and covers WebSockets too.
+    if allowed_hosts is not None:
+        app.add_middleware(
+            RequestSourceMiddleware, allowed_hosts=allowed_hosts, allowed_origins=origins
+        )
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
