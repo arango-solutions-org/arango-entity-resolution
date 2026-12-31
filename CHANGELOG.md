@@ -7,7 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Writing edges is 2.6 to 2.8 times as fast.
+## [3.16.0] - 2026-12-30
+
+Fixes security problems in the Workbench and in how connections are made, and writes
+edges 2.6 to 2.8 times as fast.
+
+**Before you upgrade:**
+
+- With the `llm` extra installed, importing the package used to load a `.env` file. It
+  no longer does: export the variables, or load the file yourself.
+- A Workbench without a token that you reach under a name other than `localhost`
+  needs that name in `ER_UI_ALLOWED_HOSTS`.
+- An `https://` `ARANGO_ENDPOINT` is now contacted over `https`. If the server only
+  answers over `http`, change it to `http://`.
+
+**Run resolution again** if you used the `lsh` strategy, or resolved several
+collections in one database with the default edge and cluster names.
 
 ### Changed
 
