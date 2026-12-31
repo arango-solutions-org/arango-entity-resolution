@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from entity_resolution.ui.models.schemas import BatchVerdictRequest, VerdictRequest
+from entity_resolution.utils.result_collections import cluster_collection_for, edge_collection_for
 
 logger = logging.getLogger(__name__)
 
@@ -181,8 +182,8 @@ async def submit_verdict(
         logger.warning("Audit write failed for verdict %s/%s: %s", key_a, key_b, exc)
 
     # Apply it to the similarity graph and re-cluster the affected component.
-    edge_coll = resolve_collection_name(request, f"{collection}_similarity_edges")
-    cluster_coll = resolve_collection_name(request, f"{collection}_clusters")
+    edge_coll = resolve_collection_name(request, edge_collection_for(collection))
+    cluster_coll = resolve_collection_name(request, cluster_collection_for(collection))
     golden_coll = resolve_collection_name(request, f"{collection}_golden_records")
 
     response: Dict[str, Any] = {"status": "ok", "verdict_key": doc_key}
@@ -247,8 +248,8 @@ async def batch_verdict(
     curation = CurationService(db)
     actor = getattr(request.state, "reviewer", None) or "human"
 
-    edge_coll = resolve_collection_name(request, f"{collection}_similarity_edges")
-    cluster_coll = resolve_collection_name(request, f"{collection}_clusters")
+    edge_coll = resolve_collection_name(request, edge_collection_for(collection))
+    cluster_coll = resolve_collection_name(request, cluster_collection_for(collection))
     golden_coll = resolve_collection_name(request, f"{collection}_golden_records")
     applier = None
     if db.has_collection(edge_coll):

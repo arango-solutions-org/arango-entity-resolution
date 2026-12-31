@@ -23,6 +23,7 @@ from ..utils.constants import (
 )
 from ..utils.edge_writer import write_edges
 from ..etl.arangoimport import arangoimport_password_args, get_arangoimport_connection_args
+from ..utils.result_collections import cluster_collection_for
 
 
 class AddressERService:
@@ -1018,7 +1019,7 @@ class AddressERService:
         clustering_service = WCCClusteringService(
             db=self.db,
             edge_collection=self.edge_collection,
-            cluster_collection=f'{self.collection}_clusters',
+            cluster_collection=cluster_collection_for(self.collection),
             # Stored cluster members are "<collection>/<key>"; without this
             # they were "vertices/<key>", which golden records then inherited.
             vertex_collection=self.collection,

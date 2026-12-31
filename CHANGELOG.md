@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before you upgrade:** if a pipeline does not name its edge and cluster collections,
+its next run stops and asks you to move the existing results. Run
+`arango-er migrate-collections` to see what would move, then add `--apply`
+([guide](docs/guides/MIGRATION_GUIDE_V3.md#results-from-316-and-earlier)).
+
+### Changed
+
+- **Each collection's results go to collections of its own by default**:
+  `<collection>_similarity_edges` and `<collection>_clusters`, instead of `similarTo`
+  and `entity_clusters` for every collection. The Workbench, the MCP tools and
+  `arango-er status` already looked there, so they showed nothing after a run that
+  used the defaults, the README's first example included. This applies to
+  `ERPipelineConfig`, `SimilarityEdgeService`, `WCCClusteringService` and
+  `get_pipeline_statistics`. Names you set yourself are used as before.
+- A run that would use the new names while the collection's results are still under
+  the old ones raises `UnmigratedResultsError` before writing. Carrying on would have
+  merged pairs that a reviewer had rejected.
+- The unused constants `DEFAULT_EDGE_COLLECTION` and `DEFAULT_CLUSTER_COLLECTION` are
+  gone from `utils.constants`.
+
+### Added
+
+- `arango-er migrate-collections` moves results, verdicts included, out of `similarTo`
+  and `entity_clusters`. It only reports unless given `--apply`.
+- `clean_er_results` and `validate_er_results` accept `source_collection`.
+
+### Fixed
+
+- `arango-er repair-clusters` read edges from `similarTo` by default, but clusters
+  from `<collection>_clusters`. Both now come from the collection's own.
+
 ## [3.16.0] - 2026-12-30
 
 Fixes security problems in the Workbench and in how connections are made, and writes

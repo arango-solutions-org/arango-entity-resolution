@@ -20,6 +20,7 @@ from ..utils.constants import (
     DEFAULT_SIMILARITY_THRESHOLD,
 )
 from ..utils.edge_writer import write_edges
+from ..utils.result_collections import resolve_result_collections
 
 
 class SimilarityEdgeService:
@@ -44,7 +45,7 @@ class SimilarityEdgeService:
         ```python
         service = SimilarityEdgeService(
             db=db,
-            edge_collection="similarTo",
+            edge_collection="companies_similarity_edges",
             vertex_collection="companies",
             use_deterministic_keys=True  # Default - prevents duplicates
         )
@@ -69,7 +70,7 @@ class SimilarityEdgeService:
     def __init__(
         self,
         db: StandardDatabase,
-        edge_collection: str = "similarTo",
+        edge_collection: Optional[str] = None,
         vertex_collection: Optional[str] = None,
         batch_size: int = DEFAULT_EDGE_BATCH_SIZE,
         auto_create_collection: bool = True,
@@ -82,7 +83,9 @@ class SimilarityEdgeService:
         
         Args:
             db: ArangoDB database connection
-            edge_collection: Edge collection name. Default "similarTo".
+            edge_collection: Edge collection name. Default
+                "<vertex_collection>_similarity_edges", or "similarTo" when there
+                is no vertex_collection to name it after.
             vertex_collection: Vertex collection name for _from/_to formatting.
                 If None, will use format "collection/{key}".
                 If provided, will use "{vertex_collection}/{key}".
@@ -101,8 +104,12 @@ class SimilarityEdgeService:
                 DEFAULT_EDGE_WRITE_WORKERS (4); 1 writes them one after another.
         
         Raises:
-            ValueError: If configuration is invalid
+            ValueError: If configuration is invalid, or the edge collection is
+                defaulted while "similarTo" still holds this collection's edges
         """
+        edge_collection, _ = resolve_result_collections(
+            db, vertex_collection, edge_collection, clusters=False
+        )
         self.db = db
         self.edge_collection_name = edge_collection
         self.vertex_collection = vertex_collection

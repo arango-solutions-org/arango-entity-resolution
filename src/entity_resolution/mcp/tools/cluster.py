@@ -8,6 +8,11 @@ from typing import Any, Dict, List
 
 from arango import ArangoClient
 from entity_resolution.mcp.connection import get_arango_hosts
+from entity_resolution.utils.result_collections import (
+    SHARED_CLUSTER_COLLECTION,
+    cluster_collection_for,
+    edge_collection_for,
+)
 
 
 SYSTEM_FIELDS = {"_id", "_key", "_rev"}
@@ -40,12 +45,12 @@ def run_get_clusters(
     client = ArangoClient(hosts=get_arango_hosts(host, port))
     db = client.db(database, username=username, password=password)
 
-    # Try stored cluster collections in order of convention. The second is the
-    # pipeline's default for every collection, so only the clusters whose members
+    # Try stored cluster collections in order of convention. The second was the
+    # pipeline's default for every collection through 3.16, so only the clusters whose members
     # are this collection's records count: without that check, asking about a
     # collection never resolved returned another collection's clusters.
     prefix = f"{collection}/"
-    for cluster_coll_name, shared in ((f"{collection}_clusters", False), ("entity_clusters", True)):
+    for cluster_coll_name, shared in ((cluster_collection_for(collection), False), (SHARED_CLUSTER_COLLECTION, True)):
         if not db.has_collection(cluster_coll_name):
             continue
         try:
@@ -81,7 +86,7 @@ def run_get_clusters(
             continue
 
     # Fallback: AQL WCC graph traversal on the similarity edge collection
-    edge_coll = f"{collection}_similarity_edges"
+    edge_coll = edge_collection_for(collection)
     if not db.has_collection(edge_coll):
         return []
 

@@ -15,6 +15,7 @@ from arango import ArangoClient
 from .core.configurable_pipeline import ConfigurableERPipeline
 from .mcp.tools.cluster import run_get_clusters
 from .mcp.tools.pipeline import run_pipeline_status
+from .utils.result_collections import resolve_result_collections
 from .services.ab_evaluation_runner import run_blocking_benchmark
 from .services.cluster_export_service import ClusterExportService
 from .services.embedding_service import EmbeddingService
@@ -439,6 +440,7 @@ def watch(config, interval, once, batch, database, host, port, username, passwor
 
         db = _get_db_from_options(database, host, port, username, password)
         pipeline = ConfigurableERPipeline(db=db, config_path=config)
+        pipeline.require_migrated_results()
         cfg = pipeline.config
         fields = list(pipeline._effective_field_weights().keys())
         if not fields:
@@ -500,7 +502,7 @@ def profile(collection, sample_size, emit_config, database, host, port, username
 
 @main.command("repair-clusters")
 @click.option("--collection", required=True, help="Source (vertex) collection name.")
-@click.option("--edge-collection", default="similarTo", show_default=True, help="Similarity edge collection.")
+@click.option("--edge-collection", help="Similarity edge collection (default: <collection>_similarity_edges).")
 @click.option("--cluster-collection", help="Cluster collection (default: <collection>_clusters).")
 @click.option("--min-coherence", type=float, default=0.5, show_default=True, help="Mean intra-cluster score below which a cluster is flagged.")
 @click.option("--auto-split/--queue-only", default=False, help="Auto-split safe bridges (else queue all flagged clusters).")
@@ -511,11 +513,14 @@ def repair_clusters(collection, edge_collection, cluster_collection, min_coheren
         from entity_resolution.services.cluster_repair_service import ClusterRepairService
 
         db = _get_db_from_options(database, host, port, username, password)
+        edge_collection, cluster_collection = resolve_result_collections(
+            db, collection, edge_collection, cluster_collection
+        )
         service = ClusterRepairService(
             db=db,
             edge_collection=edge_collection,
             vertex_collection=collection,
-            cluster_collection=cluster_collection or f"{collection}_clusters",
+            cluster_collection=cluster_collection,
             min_coherence=min_coherence,
         )
         result = service.repair(auto_split=auto_split)
@@ -553,6 +558,31 @@ def migrate(status_only, target, database, host, port, username, password):
         result = runner.migrate(target=target)
         click.echo(click.style("\nSchema migration complete!", fg="green", bold=True))
         _emit_json(result)
+    except Exception as e:
+        click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+        sys.exit(1)
+
+
+@main.command("migrate-collections")
+@click.option("--collection", "collections", multiple=True,
+              help="Source collection to move (repeatable). Default: every one with results.")
+@click.option("--apply", is_flag=True, help="Move the results. Without it, only report what would move.")
+@connection_options
+def migrate_collections(collections, apply, database, host, port, username, password):
+    """Move results from similarTo and entity_clusters to each collection's own.
+
+    Those two were the defaults for every collection through 3.16. The defaults are
+    now <collection>_similarity_edges and <collection>_clusters. Stop pipelines and
+    the Workbench first.
+    """
+    try:
+        from entity_resolution.migrations import migrate_shared_collections
+
+        db = _get_db_from_options(database, host, port, username, password)
+        report = migrate_shared_collections(db, collections or None, apply=apply)
+        _emit_json(report)
+        if not apply:
+            click.echo("Nothing was changed. Add --apply to move the results.", err=True)
     except Exception as e:
         click.echo(click.style(f"Error: {e}", fg="red"), err=True)
         sys.exit(1)

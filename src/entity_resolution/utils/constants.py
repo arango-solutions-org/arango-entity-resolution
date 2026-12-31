@@ -90,9 +90,8 @@ DEFAULT_PROGRESS_CALLBACK_INTERVAL = 10000
 # Prefer ConfigurableERPipeline for large collections (operates at ArangoDB layer).
 DEFAULT_BLOCKING_RECORD_LIMIT = 10_000
 
-# Default Collection Names
-DEFAULT_EDGE_COLLECTION = "similarTo"
-DEFAULT_CLUSTER_COLLECTION = "entity_clusters"
+# Default Collection Names. Edge and cluster collections are named after their
+# source collection: see utils/result_collections.py.
 DEFAULT_ADDRESS_EDGE_COLLECTION = "address_sameAs"
 
 # Phase 3 (prototype) node embedding safety limits

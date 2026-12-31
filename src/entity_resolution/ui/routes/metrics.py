@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from entity_resolution.ui.models.schemas import ApplyThresholdRequest
 from entity_resolution.ui.routes.pipeline import RUNS_COLLECTION as _RUNS_COLLECTION
+from entity_resolution.utils.result_collections import cluster_collection_for, edge_collection_for
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ async def threshold_sweep(
     validate_collection_name(collection)
     validate_collection_name(truth_collection)
     db = _db(request)
-    edge_coll = resolve_collection_name(request, f"{collection}_similarity_edges")
+    edge_coll = resolve_collection_name(request, edge_collection_for(collection))
     if not db.has_collection(edge_coll) or not db.has_collection(truth_collection):
         raise HTTPException(status_code=404, detail="Edge or truth collection not found")
 
@@ -65,8 +66,8 @@ async def cluster_quality(
 
     validate_collection_name(collection)
     db = _db(request)
-    edge_coll = resolve_collection_name(request, f"{collection}_similarity_edges")
-    cluster_coll = resolve_collection_name(request, f"{collection}_clusters")
+    edge_coll = resolve_collection_name(request, edge_collection_for(collection))
+    cluster_coll = resolve_collection_name(request, cluster_collection_for(collection))
     if not db.has_collection(edge_coll) or not db.has_collection(cluster_coll):
         raise HTTPException(status_code=404, detail="Edge or cluster collection not found")
 
@@ -87,7 +88,7 @@ async def score_distribution(
 
     validate_collection_name(collection)
     db = _db(request)
-    edge_coll = resolve_collection_name(request, f"{collection}_similarity_edges")
+    edge_coll = resolve_collection_name(request, edge_collection_for(collection))
     if not db.has_collection(edge_coll):
         return {"buckets": [], "bucket": bucket}
     service = EvaluationService(db, edge_collection=edge_coll)
@@ -109,7 +110,7 @@ async def boundary_pairs(
 
     validate_collection_name(collection)
     db = _db(request)
-    edge_coll = resolve_collection_name(request, f"{collection}_similarity_edges")
+    edge_coll = resolve_collection_name(request, edge_collection_for(collection))
     if not db.has_collection(edge_coll):
         return {"pairs": []}
     service = EvaluationService(db, edge_collection=edge_coll)

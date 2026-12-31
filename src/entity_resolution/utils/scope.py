@@ -110,8 +110,8 @@ def active_edges_query(
     """The query every clustering path uses to read the edges it may follow.
 
     That is every edge without a "not a match" verdict whose two records are both
-    in ``vertex_collection``. Edge collections get shared (the pipeline's default
-    is one name for every collection), and clusters are lists of bare keys, so
+    in ``vertex_collection``. Edge collections get shared (through 3.16 the
+    pipeline's default was one name for every collection), and clusters are lists of bare keys, so
     following another collection's edges clustered this collection's unrelated
     records that happened to have the same keys. :func:`own_id_prefixes` says
     which ids count. Only with no ``vertex_collection`` is every active edge read.

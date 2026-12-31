@@ -25,6 +25,42 @@ arango-er migrate --status
 arango-er migrate
 ```
 
+### Results from 3.16 and earlier
+
+Through 3.16 a pipeline that did not name its edge and cluster collections used
+`similarTo` and `entity_clusters`, whatever collection it resolved. The defaults are
+now `<collection>_similarity_edges` and `<collection>_clusters`, where the Workbench,
+the MCP tools and `arango-er status` look.
+
+If your configuration names both collections, nothing changes. Otherwise the next run
+stops before it writes anything, because starting an empty edge collection would
+forget every pair a reviewer rejected. Move the results once, with pipelines and the
+Workbench stopped:
+
+```bash
+arango-er migrate-collections            # reports what would move
+arango-er migrate-collections --apply    # moves it
+```
+
+- Edges and clusters keep their keys and every field, verdicts included.
+- If a pair is already in the new collection, its edge stays and the later verdict
+  wins. Old clusters stay where they are if a later run has already written newer ones.
+- Edges between two collections stay in `similarTo`, and the report lists them.
+- An interrupted move can be run again.
+- Indexes you added to `similarTo` or `entity_clusters` are not copied. A named graph
+  that uses them is listed in the report; add the new collections to it yourself.
+- Remove any `ARANGO_COLLECTION_ALIASES` entry that points the Workbench at the old
+  names, and update your own queries that read them.
+
+To stay on the old names instead, set `edge_collection: similarTo` and
+`cluster_collection: entity_clusters` in the configuration.
+
+In Python, `SimilarityEdgeService`, `WCCClusteringService` and
+`get_pipeline_statistics` follow the same rule, from their `vertex_collection`. A
+service given no `vertex_collection` still uses the old names. To clear a collection's
+results, pass `clean_er_results(db, source_collection="companies")`; without it, only
+the old names are cleaned.
+
 ---
 
 ## What Replaces What

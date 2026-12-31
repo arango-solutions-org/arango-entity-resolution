@@ -69,7 +69,7 @@ config = ERPipelineConfig.from_dict({"entity_resolution": {
 }})
 ConfigurableERPipeline(db=db, config=config).run()
 
-for cluster in db.collection("entity_clusters").all():
+for cluster in db.collection("customers_clusters").all():
     print(sorted(cluster["member_keys"]))   # ['1', '2', '3'] and ['4', '5']
 ```
 

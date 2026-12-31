@@ -16,6 +16,7 @@ import urllib.request
 from typing import Any, Dict, Optional
 
 from .dataset import demo_records
+from entity_resolution.utils.result_collections import cluster_collection_for, edge_collection_for
 
 logger = logging.getLogger(__name__)
 
@@ -71,8 +72,8 @@ def demo_pipeline_config(llm_model: Optional[str] = None) -> Dict[str, Any]:
     config: Dict[str, Any] = {
         "entity_type": "company",
         "collection_name": COLLECTION,
-        "edge_collection": f"{COLLECTION}_similarity_edges",
-        "cluster_collection": f"{COLLECTION}_clusters",
+        "edge_collection": edge_collection_for(COLLECTION),
+        "cluster_collection": cluster_collection_for(COLLECTION),
         "blocking": {"strategy": "exact", "fields": [{"field": "state"}, {"field": "city"}]},
         "similarity": {
             "algorithm": "jaro_winkler",
@@ -164,7 +165,7 @@ def resolve_demo(db: Any, llm_model: Optional[str] = None) -> Dict[str, Any]:
     golden = GoldenRecordPersistenceService(
         db,
         source_collection=COLLECTION,
-        cluster_collection=f"{COLLECTION}_clusters",
+        cluster_collection=cluster_collection_for(COLLECTION),
         golden_collection=f"{COLLECTION}_golden_records",
         resolved_edge_collection=f"{COLLECTION}_resolvedTo",
         include_provenance=True,

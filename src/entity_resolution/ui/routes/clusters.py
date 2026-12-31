@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Request
 
 from entity_resolution.ui.models.schemas import ClusterGraphResponse
+from entity_resolution.utils.result_collections import cluster_collection_for, edge_collection_for
 
 router = APIRouter(prefix="/api/clusters", tags=["clusters"])
 
@@ -31,7 +32,7 @@ async def list_clusters(
     db = _db(request)
 
     from entity_resolution.ui.routes.collections import resolve_collection_name
-    cluster_coll = resolve_collection_name(request, f"{collection}_clusters")
+    cluster_coll = resolve_collection_name(request, cluster_collection_for(collection))
     if not db.has_collection(cluster_coll):
         return {"clusters": [], "total": 0, "offset": offset, "limit": limit}
 
@@ -79,7 +80,7 @@ async def cluster_stats(request: Request, collection: str) -> Dict[str, Any]:
     db = _db(request)
 
     from entity_resolution.ui.routes.collections import resolve_collection_name
-    cluster_coll = resolve_collection_name(request, f"{collection}_clusters")
+    cluster_coll = resolve_collection_name(request, cluster_collection_for(collection))
     if not db.has_collection(cluster_coll):
         return {"total_clusters": 0}
 
@@ -134,7 +135,7 @@ async def cluster_detail(request: Request, collection: str, key: str) -> Dict[st
     db = _db(request)
 
     from entity_resolution.ui.routes.collections import resolve_collection_name
-    cluster_coll = resolve_collection_name(request, f"{collection}_clusters")
+    cluster_coll = resolve_collection_name(request, cluster_collection_for(collection))
     if not db.has_collection(cluster_coll):
         return {"error": f"Cluster collection {cluster_coll} not found"}
 
@@ -174,8 +175,8 @@ async def cluster_graph(
     db = _db(request)
 
     from entity_resolution.ui.routes.collections import resolve_collection_name
-    cluster_coll = resolve_collection_name(request, f"{collection}_clusters")
-    edge_coll = resolve_collection_name(request, f"{collection}_similarity_edges")
+    cluster_coll = resolve_collection_name(request, cluster_collection_for(collection))
+    edge_coll = resolve_collection_name(request, edge_collection_for(collection))
 
     if not db.has_collection(cluster_coll):
         return ClusterGraphResponse(nodes=[], edges=[])

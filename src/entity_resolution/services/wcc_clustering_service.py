@@ -22,6 +22,7 @@ from ..utils.scope import (
     validate_scope,
 )
 from ..utils.validation import validate_collection_name
+from ..utils.result_collections import resolve_result_collections
 
 
 class WCCClusteringService:
@@ -47,8 +48,8 @@ class WCCClusteringService:
         ```python
         service = WCCClusteringService(
             db=db,
-            edge_collection="similarTo",
-            cluster_collection="entity_clusters",
+            edge_collection="companies_similarity_edges",
+            cluster_collection="companies_clusters",
             vertex_collection="companies"
         )
         
@@ -63,8 +64,8 @@ class WCCClusteringService:
     def __init__(
         self,
         db: StandardDatabase,
-        edge_collection: str = "similarTo",
-        cluster_collection: str = "entity_clusters",
+        edge_collection: Optional[str] = None,
+        cluster_collection: Optional[str] = None,
         vertex_collection: Optional[str] = None,
         min_cluster_size: int = 2,
         graph_name: Optional[str] = None,
@@ -80,8 +81,12 @@ class WCCClusteringService:
         
         Args:
             db: ArangoDB database connection
-            edge_collection: Edge collection containing similarity edges
-            cluster_collection: Collection to store cluster results
+            edge_collection: Edge collection containing similarity edges. Default
+                "<vertex_collection>_similarity_edges", or "similarTo" without a
+                vertex_collection.
+            cluster_collection: Collection to store cluster results. Default
+                "<vertex_collection>_clusters", or "entity_clusters" without a
+                vertex_collection.
             vertex_collection: Vertex collection name (for _from/_to parsing).
                 If None, will auto-detect from edges.
             min_cluster_size: Minimum entities per cluster to store. Default 2.
@@ -102,6 +107,11 @@ class WCCClusteringService:
         """
         import warnings
 
+        if vertex_collection:
+            validate_collection_name(vertex_collection)
+        edge_collection, cluster_collection = resolve_result_collections(
+            db, vertex_collection, edge_collection, cluster_collection
+        )
         self.db = db
         self.edge_collection_name = validate_collection_name(edge_collection)
         self.cluster_collection_name = validate_collection_name(cluster_collection)
@@ -493,8 +503,8 @@ class WCCClusteringService:
     def _remove_existing_clusters(self) -> None:
         """Clear the clusters this run replaces: this collection's, or one scope's.
 
-        The cluster collection may be shared (the pipeline's default is one name
-        for every collection). Truncating it deleted the clusters of every other
+        The cluster collection may be shared (through 3.16 the pipeline's default
+        was one name for every collection). Truncating it deleted the clusters of every other
         collection resolved in the same database. Clusters are recognised by
         their first member; ones with no members, or with the ``vertices/``
         placeholder written when no collection was given, belong to nobody else

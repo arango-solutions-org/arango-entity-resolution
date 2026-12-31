@@ -52,6 +52,7 @@ Commands that connect to ArangoDB take `--database`, `--host`, `--port`,
 | `watch` | Resolve new and updated records into clusters incrementally |
 | `repair-clusters` | Flag low-coherence clusters and split bridge-joined ones |
 | `migrate` | Apply pending schema migrations, or show them with `--status` |
+| `migrate-collections` | Move results out of `similarTo` and `entity_clusters`, the shared defaults before 3.17. Reports only, unless given `--apply` |
 | `profile` | Profile a collection's fields; `--emit-config` suggests a similarity config |
 | `estimate` | Estimate Fellegi-Sunter parameters by EM and store them |
 | `canonicalize` | Canonicalize addresses in a file before loading it |

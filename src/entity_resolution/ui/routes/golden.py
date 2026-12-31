@@ -13,6 +13,7 @@ from entity_resolution.ui.models.schemas import (
     GoldenRecordPreviewRequest,
     SurvivorshipPreviewRequest,
 )
+from entity_resolution.utils.result_collections import cluster_collection_for
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,7 @@ async def survivorship_preview(
         service = GoldenRecordPersistenceService(
             db=db,
             source_collection=collection,
-            cluster_collection=f"{collection}_clusters",
+            cluster_collection=cluster_collection_for(collection),
             golden_collection=_golden_collection(collection),
             resolved_edge_collection=f"{collection}_resolvedTo",
             include_provenance=True,

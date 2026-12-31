@@ -7,6 +7,7 @@ import json
 from typing import Dict
 
 from entity_resolution.mcp.connection import get_arango_hosts
+from entity_resolution.utils.result_collections import edge_collection_for
 
 
 def get_collection_summary(
@@ -73,7 +74,7 @@ def get_cluster_detail(
     client = ArangoClient(hosts=get_arango_hosts(host, port))
     db = client.db(database, username=username, password=password)
 
-    edge_coll = f"{collection_name}_similarity_edges"
+    edge_coll = edge_collection_for(collection_name)
     if not db.has_collection(edge_coll):
         return json.dumps({"error": f"No edge collection found for {collection_name}"})
 

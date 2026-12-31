@@ -17,6 +17,7 @@ from arango.database import StandardDatabase
 
 from ..utils.pipeline_utils import get_pipeline_statistics
 from ..utils.validation import validate_collection_name
+from ..utils.result_collections import cluster_collection_for, edge_collection_for
 
 
 class ClusterExportService:
@@ -34,10 +35,10 @@ class ClusterExportService:
         self.db = db
         self.source_collection = validate_collection_name(source_collection)
         self.edge_collection = validate_collection_name(
-            edge_collection or f"{self.source_collection}_similarity_edges"
+            edge_collection or edge_collection_for(self.source_collection)
         )
         self.cluster_collection = validate_collection_name(
-            cluster_collection or f"{self.source_collection}_clusters"
+            cluster_collection or cluster_collection_for(self.source_collection)
         )
         self.golden_collection = validate_collection_name(golden_collection)
         self.resolved_edge_collection = validate_collection_name(resolved_edge_collection)

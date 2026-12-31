@@ -20,6 +20,7 @@ from ..services.address_er_service import AddressERService
 from ..services.embedding_service import EmbeddingService
 from ..services.onnx_embedding_backend import OnnxRuntimeEmbeddingBackend
 from ..strategies.factory import BUILDABLE_STRATEGIES, bm25_fields, build_blocking_strategy
+from ..utils.result_collections import require_migrated
 from .orchestrator import MultiStrategyOrchestrator
 
 
@@ -157,6 +158,8 @@ class ConfigurableERPipeline:
         self.logger.info(f"Entity Type: {self.config.entity_type}")
         self.logger.info(f"Collection: {self.config.collection_name}")
         self.logger.info("")
+
+        self.require_migrated_results()
 
         # Phase 0a: apply pending schema migrations (idempotent). Disable with
         # ER_NO_MIGRATE=1. Best-effort — a migration failure is logged but does
@@ -1191,6 +1194,21 @@ class ConfigurableERPipeline:
                 self.config.edge_collection, self.config.edge_collection,
                 self.config.collection_name,
             )
+
+    def require_migrated_results(self) -> None:
+        """Stop before writing if the results are still under the older defaults.
+
+        Raises:
+            UnmigratedResultsError: The configuration does not name the edge or
+                cluster collection, and ``similarTo`` or ``entity_clusters``
+                still holds this collection's results.
+        """
+        # Address resolution always stored its clusters in <collection>_clusters.
+        clusters = (getattr(self.config, "defaulted_clusters", False)
+                    and self.config.entity_type != "address")
+        edges = getattr(self.config, "defaulted_edges", False)
+        if edges or clusters:
+            require_migrated(self.db, self.config.collection_name, edges=edges, clusters=clusters)
 
     def run_clustering(self) -> list:
         """Run clustering phase based on configuration."""

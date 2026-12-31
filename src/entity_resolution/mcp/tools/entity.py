@@ -11,6 +11,7 @@ import jellyfish
 from arango import ArangoClient
 from entity_resolution.mcp.contracts import CrossCollectionRequest, ResolveEntityRequest
 from entity_resolution.mcp.connection import get_arango_hosts
+from entity_resolution.utils.result_collections import cluster_collection_for, edge_collection_for
 
 ER_OPTIONS_SCHEMA_VERSION = "1.0"
 
@@ -190,7 +191,7 @@ def run_explain_match(
     overall = round(sum(scores) / len(scores), 4) if scores else 0.0
 
     # Check if there's an existing edge between them
-    edge_coll = f"{collection}_similarity_edges"
+    edge_coll = edge_collection_for(collection)
     existing_edge = None
     if db.has_collection(edge_coll):
         cursor = db.aql.execute(
@@ -289,8 +290,8 @@ def run_resolve_and_commit(
 
     client = ArangoClient(hosts=get_arango_hosts(host, port))
     db = client.db(database, username=username, password=password)
-    edge_collection = edge_collection or f"{collection}_similarity_edges"
-    cluster_collection = cluster_collection or f"{collection}_clusters"
+    edge_collection = edge_collection or edge_collection_for(collection)
+    cluster_collection = cluster_collection or cluster_collection_for(collection)
 
     maintainer = IncrementalMaintainer(
         db=db, collection=collection, fields=fields,

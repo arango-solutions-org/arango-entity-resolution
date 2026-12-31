@@ -43,8 +43,6 @@ have `name` and `city`:
 entity_resolution:
   entity_type: "company"
   collection_name: "companies"
-  edge_collection: "companies_similarity_edges"
-  cluster_collection: "companies_clusters"
   blocking:
     strategy: "exact"
     fields: ["city"]        # only compare records in the same city

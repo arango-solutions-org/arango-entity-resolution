@@ -12,9 +12,13 @@ Public API:
   whose schema is newer than the code.
 - :data:`MIGRATIONS` — the ordered registry of known migrations.
 - :exc:`SchemaVersionError` — raised when the DB schema is ahead of the code.
+- :func:`migrate_shared_collections` — moves results out of the edge and cluster
+  collections that were the defaults through 3.16. Run on request, never by itself.
 """
 
 from .runner import Migration, MigrationRunner, SchemaVersionError
 from .registry import MIGRATIONS
+from .shared_collections import migrate_shared_collections
 
-__all__ = ["Migration", "MigrationRunner", "SchemaVersionError", "MIGRATIONS"]
+__all__ = ["Migration", "MigrationRunner", "SchemaVersionError", "MIGRATIONS",
+           "migrate_shared_collections"]

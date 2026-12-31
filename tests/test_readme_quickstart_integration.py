@@ -24,7 +24,7 @@ CONNECT = (
     'username="root", password="letmein")'
 )
 # The collections the snippet writes: its own, and the pipeline's defaults.
-WRITES = ("customers", "similarTo", "entity_clusters")
+WRITES = ("customers", "customers_similarity_edges", "customers_clusters")
 
 
 def _snippet() -> str:

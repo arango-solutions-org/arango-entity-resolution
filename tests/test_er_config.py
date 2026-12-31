@@ -295,7 +295,8 @@ class TestERPipelineConfig:
         
         assert config.entity_type == 'address'
         assert config.collection_name == 'addresses'
-        assert config.edge_collection == 'similarTo'
+        assert config.edge_collection == 'addresses_similarity_edges'
+        assert config.cluster_collection == 'addresses_clusters'
         assert isinstance(config.blocking, BlockingConfig)
         assert isinstance(config.similarity, SimilarityConfig)
         assert isinstance(config.clustering, ClusteringConfig)

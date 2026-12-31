@@ -11,10 +11,10 @@
 entity_resolution:
   entity_type: company
   collection_name: companies
-  # `arango-er status`, `clusters` and the MCP tools look for these two names.
-  # Left unset, they default to similarTo and entity_clusters.
-  edge_collection: companies_similarity_edges
-  cluster_collection: companies_clusters
+  # These two are the defaults. `arango-er status`, `clusters`, the Workbench and
+  # the MCP tools look for them, so other names hide the results from those tools.
+  # edge_collection: companies_similarity_edges
+  # cluster_collection: companies_clusters
 
   # Resolve one slice of a shared collection (every edge and cluster carries it).
   # scope: {region: emea}

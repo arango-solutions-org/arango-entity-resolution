@@ -15,6 +15,7 @@ from ..utils.aql_builders import validate_field_filters
 from ..utils.scope import validate_scope
 from .edges_config import EdgesConfig
 from ..utils.constants import DEFAULT_SIMILARITY_THRESHOLD, DEFAULT_BATCH_SIZE
+from ..utils.result_collections import cluster_collection_for, edge_collection_for
 
 
 class BlockingConfig:
@@ -779,8 +780,8 @@ class ERPipelineConfig:
         self,
         entity_type: str,
         collection_name: str,
-        edge_collection: str = "similarTo",
-        cluster_collection: str = "entity_clusters",
+        edge_collection: Optional[str] = None,
+        cluster_collection: Optional[str] = None,
         blocking: Optional[BlockingConfig] = None,
         similarity: Optional[SimilarityConfig] = None,
         clustering: Optional[ClusteringConfig] = None,
@@ -797,8 +798,10 @@ class ERPipelineConfig:
         Args:
             entity_type: Type of entity ("address", "person", "company", etc.)
             collection_name: Source collection name
-            edge_collection: Edge collection name
-            cluster_collection: Cluster collection name
+            edge_collection: Edge collection name. Default
+                ``<collection_name>_similarity_edges``.
+            cluster_collection: Cluster collection name. Default
+                ``<collection_name>_clusters``.
             blocking: Blocking configuration
             similarity: Similarity configuration
             clustering: Clustering configuration
@@ -813,8 +816,12 @@ class ERPipelineConfig:
         """
         self.entity_type = entity_type
         self.collection_name = collection_name
-        self.edge_collection = edge_collection
-        self.cluster_collection = cluster_collection
+        self.edge_collection = edge_collection or edge_collection_for(collection_name)
+        self.cluster_collection = cluster_collection or cluster_collection_for(collection_name)
+        #: Which of the two names above were defaulted: a run checks that the
+        #: collection's results are not still under the older default.
+        self.defaulted_edges = not edge_collection
+        self.defaulted_clusters = not cluster_collection
 
         self.blocking = blocking or BlockingConfig()
         self.similarity = similarity or SimilarityConfig()
@@ -974,8 +981,8 @@ class ERPipelineConfig:
 
         entity_type = root.get('entity_type', 'entity')
         collection_name = root.get('collection_name', 'entities')
-        edge_collection = root.get('edge_collection', 'similarTo')
-        cluster_collection = root.get('cluster_collection', 'entity_clusters')
+        edge_collection = root.get('edge_collection')
+        cluster_collection = root.get('cluster_collection')
         # Its keys are record fields, not settings, so they are not checked.
         scope = root.get('scope')
         _warn_unread_keys([root, *sections])

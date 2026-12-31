@@ -80,8 +80,6 @@ finishes.
 entity_resolution:
   entity_type: company
   collection_name: accounts
-  edge_collection: accounts_similarity_edges
-  cluster_collection: accounts_clusters
 
   blocking:
     strategy: bm25
@@ -108,18 +106,20 @@ arango-er run --config accounts.yaml
 arango-er clusters --collection accounts
 ```
 
-Name the edge and cluster collections as above, `<collection>_similarity_edges` and
-`<collection>_clusters`. `arango-er status`, `arango-er clusters` and the MCP tools
-look for those names, while the pipeline's own defaults are `similarTo` and
-`entity_clusters`.
+Edges are stored in `accounts_similarity_edges` and clusters in `accounts_clusters`:
+the source collection's name with a suffix. `arango-er status`, `arango-er clusters`,
+the Workbench and the MCP tools look there. You can set `edge_collection` and
+`cluster_collection` to other names, but those tools will not find the results by
+themselves. If a run says that results are still in `similarTo` or
+`entity_clusters`, see
+[Results from 3.16 and earlier](MIGRATION_GUIDE_V3.md#results-from-316-and-earlier).
 
 ---
 
 ## Several Collections
 
-Give each collection its own configuration, with its own edge and cluster
-collections. Do not share one cluster collection: a run that is not scoped replaces
-its contents.
+Give each collection its own configuration. Its edges and clusters get collections
+of their own by default.
 
 To link records *between* two collections, such as CRM accounts and billing
 customers, use `CrossCollectionMatchingService`, or the

@@ -306,7 +306,7 @@ def example_5_pipeline_utilities():
     print("\n5a. Clean Previous ER Results")
     clean_results = clean_er_results(
         db,
-        collections=["similarTo", "entity_clusters"],
+        source_collection="companies",
         keep_last_n=5  # Keep only last 5 runs
     )
     
@@ -317,7 +317,7 @@ def example_5_pipeline_utilities():
     print("\n5b. Validate Edge Quality")
     validation = validate_edge_quality(
         db,
-        edge_collection="similarTo",
+        edge_collection="companies_similarity_edges",
         min_confidence=0.75
     )
     
@@ -335,9 +335,7 @@ def example_5_pipeline_utilities():
     print("\n5c. Comprehensive Pipeline Statistics")
     stats = get_pipeline_statistics(
         db,
-        vertex_collection="companies",
-        edge_collection="similarTo",
-        cluster_collection="entity_clusters"
+        vertex_collection="companies"
     )
     
     print(f"\n? Entity Statistics:")

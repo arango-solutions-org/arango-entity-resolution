@@ -15,6 +15,7 @@ from arango import ArangoClient
 from entity_resolution.mcp.contracts import FindDuplicatesRequest
 from entity_resolution.mcp.connection import get_arango_hosts
 from entity_resolution.utils.pipeline_utils import count_inferred_edges
+from entity_resolution.utils.result_collections import cluster_collection_for, edge_collection_for
 
 ER_OPTIONS_SCHEMA_VERSION = "1.0"
 
@@ -92,7 +93,7 @@ def run_find_duplicates_request(
     from entity_resolution.core.configurable_pipeline import ConfigurableERPipeline
 
     db = _get_db(host, port, username, password, database)
-    edge_coll = request.edge_collection or f"{request.collection}_similarity_edges"
+    edge_coll = request.edge_collection or edge_collection_for(request.collection)
 
     if not request.stages:
         if _has_precision_gates(request):
@@ -215,7 +216,7 @@ def _build_pipeline_config(
         entity_type="generic",
         collection_name=request.collection,
         edge_collection=edge_collection,
-        cluster_collection=f"{request.collection}_clusters",
+        cluster_collection=cluster_collection_for(request.collection),
         blocking=BlockingConfig(
             strategy=strategy,
             fields=_augment_blocking_fields_with_alias_sources(fields, request),
@@ -1022,7 +1023,7 @@ def run_pipeline_status(
 ) -> Dict[str, Any]:
     """Return stats about a collection's current ER state."""
     db = _get_db(host, port, username, password, database)
-    edge_coll = edge_collection or f"{collection}_similarity_edges"
+    edge_coll = edge_collection or edge_collection_for(collection)
 
     total_docs = db.collection(collection).count() if db.has_collection(collection) else 0
     has_edges = db.has_collection(edge_coll)
@@ -1034,7 +1035,7 @@ def run_pipeline_status(
         except Exception as exc:
             edge_stats = {"error": str(exc)}
 
-    cluster_coll = f"{collection}_clusters"
+    cluster_coll = cluster_collection_for(collection)
     cluster_count = 0
     if db.has_collection(cluster_coll):
         try:

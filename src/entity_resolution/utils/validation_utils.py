@@ -8,12 +8,14 @@ from typing import Dict, List, Any, Optional
 from arango.database import StandardDatabase
 
 from .logging import get_logger
+from .result_collections import cluster_collection_for, edge_collection_for
 
 
 def validate_er_results(
     db: StandardDatabase,
     results: Dict[str, Any],
-    validations: Optional[List[Dict[str, Any]]] = None
+    validations: Optional[List[Dict[str, Any]]] = None,
+    source_collection: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Validate ER pipeline results.
@@ -31,24 +33,11 @@ def validate_er_results(
             - 'expected_key': Key in results dict containing expected count
             - 'description': Optional description for logging
         
-            If None, uses defaults:
-            [
-                {
-                    'collection': 'similarTo',
-                    'expected_key': 'edges_created',
-                    'description': 'Similarity edges'
-                },
-                {
-                    'collection': 'entity_clusters',
-                    'expected_key': 'clusters_found',
-                    'description': 'Entity clusters'
-                },
-                {
-                    'collection': 'address_sameAs',
-                    'expected_key': 'edges_created',
-                    'description': 'Address sameAs edges'
-                }
-            ]
+            If None, compares the similarity edges and clusters of
+            `source_collection`. If that is None too, checks 'similarTo',
+            'entity_clusters' and 'address_sameAs', the names that were the
+            defaults before 3.17.
+        source_collection: The collection the pipeline resolved.
     
     Returns:
         Dictionary with validation results:
@@ -76,6 +65,19 @@ def validate_er_results(
     logger = get_logger(__name__)
     
     # Default validations
+    if validations is None and source_collection:
+        validations = [
+            {
+                'collection': edge_collection_for(source_collection),
+                'expected_key': 'edges_created',
+                'description': 'Similarity edges'
+            },
+            {
+                'collection': cluster_collection_for(source_collection),
+                'expected_key': 'clusters_found',
+                'description': 'Entity clusters'
+            },
+        ]
     if validations is None:
         validations = [
             {

@@ -285,7 +285,7 @@ def example_5_create_edges():
     # Create edge service
     service = SimilarityEdgeService(
         db=db,
-        edge_collection="similarTo",  # Your edge collection
+        edge_collection="companies_similarity_edges",  # Your edge collection
         vertex_collection="companies"  # Your vertex collection
     )
     
@@ -328,8 +328,8 @@ def example_6_wcc_clustering():
     # Create clustering service
     service = WCCClusteringService(
         db=db,
-        edge_collection="similarTo",
-        cluster_collection="entity_clusters",
+        edge_collection="companies_similarity_edges",
+        cluster_collection="companies_clusters",
         vertex_collection="companies",
         min_cluster_size=2
     )
@@ -378,8 +378,8 @@ def example_7_validate_clusters():
     
     service = WCCClusteringService(
         db=db,
-        edge_collection="similarTo",
-        cluster_collection="entity_clusters"
+        edge_collection="companies_similarity_edges",
+        cluster_collection="companies_clusters"
     )
     
     # Validate clusters
@@ -462,7 +462,7 @@ def example_8_complete_pipeline():
     
     edges = SimilarityEdgeService(
         db=db,
-        edge_collection="similarTo",
+        edge_collection="companies_similarity_edges",
         vertex_collection="companies"
     )
     edges_created = edges.create_edges(
@@ -480,8 +480,8 @@ def example_8_complete_pipeline():
     
     clustering = WCCClusteringService(
         db=db,
-        edge_collection="similarTo",
-        cluster_collection="entity_clusters",
+        edge_collection="companies_similarity_edges",
+        cluster_collection="companies_clusters",
         vertex_collection="companies"
     )
     clusters = clustering.cluster(store_results=True)

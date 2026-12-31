@@ -13,6 +13,7 @@ from entity_resolution.core.run_log import (  # noqa: F401  (RUNS_COLLECTION: me
     start_run_record,
 )
 from entity_resolution.ui.models.schemas import PipelineRunRequest, PipelineRunResponse
+from entity_resolution.utils.result_collections import cluster_collection_for, edge_collection_for
 
 _RUNS_COLLECTION = RUNS_COLLECTION
 
@@ -36,7 +37,7 @@ async def pipeline_status(
     validate_collection_name(collection)
     db = _db(request)
 
-    edge_coll = edge_collection or f"{collection}_similarity_edges"
+    edge_coll = edge_collection or edge_collection_for(collection)
     total_docs = db.collection(collection).count() if db.has_collection(collection) else 0
 
     edge_stats: Dict[str, Any] = {}
@@ -46,7 +47,7 @@ async def pipeline_status(
         except Exception as exc:
             edge_stats = {"error": str(exc)}
 
-    cluster_coll = f"{collection}_clusters"
+    cluster_coll = cluster_collection_for(collection)
     cluster_count = 0
     if db.has_collection(cluster_coll):
         try:

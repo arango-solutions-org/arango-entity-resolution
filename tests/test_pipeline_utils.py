@@ -159,6 +159,16 @@ def test_clean_er_results_truncate_error_is_recorded() -> None:
     assert "boom" in result["errors"][0]["error"]
 
 
+def test_clean_er_results_for_one_collection_cleans_only_its_results() -> None:
+    names = ("v_similarity_edges", "v_clusters", "v_golden_records", "w_clusters", "similarTo", "golden_records")
+    db = FakeDB(collections={n: FakeCollection(count_value=1) for n in names},
+                aql=FakeAQL(dispatch=lambda q, b: []))
+    result = pipeline_utils.clean_er_results(db, source_collection="v")
+    assert set(result["removed_counts"]) == {"v_similarity_edges", "v_clusters", "v_golden_records"}
+    with pytest.raises(ValueError, match="not both"):
+        pipeline_utils.clean_er_results(db, collections=["w_clusters"], source_collection="v")
+
+
 def test_count_inferred_edges_missing_collection_raises() -> None:
     db = FakeDB(collections={}, aql=FakeAQL(dispatch=lambda q, b: []))
     with pytest.raises(ValueError, match="does not exist"):
@@ -276,8 +286,8 @@ def test_get_pipeline_statistics_complete_happy_path(monkeypatch: pytest.MonkeyP
     db = FakeDB(
         collections={
             "v": FakeCollection(count_value=100),
-            "entity_clusters": FakeCollection(count_value=5),
-            "similarTo": FakeCollection(count_value=10),
+            "v_clusters": FakeCollection(count_value=5),
+            "v_similarity_edges": FakeCollection(count_value=10),
         },
         aql=FakeAQL(dispatch=dispatch),
     )
@@ -311,8 +321,8 @@ def test_get_pipeline_statistics_empty_clusters_sets_zero_values(monkeypatch: py
     db = FakeDB(
         collections={
             "v": FakeCollection(count_value=0),
-            "entity_clusters": FakeCollection(count_value=0),
-            "similarTo": FakeCollection(count_value=0),
+            "v_clusters": FakeCollection(count_value=0),
+            "v_similarity_edges": FakeCollection(count_value=0),
         },
         aql=FakeAQL(dispatch=lambda q, b: []),
     )
@@ -350,8 +360,8 @@ def test_get_pipeline_statistics_does_not_require_cursor_truthiness(monkeypatch:
     db = FakeDB(
         collections={
             "v": FakeCollection(count_value=2),
-            "entity_clusters": FakeCollection(count_value=1),
-            "similarTo": FakeCollection(count_value=1),
+            "v_clusters": FakeCollection(count_value=1),
+            "v_similarity_edges": FakeCollection(count_value=1),
         },
         aql=FakeAQL(dispatch=dispatch),
     )
@@ -387,8 +397,8 @@ def test_get_pipeline_statistics_treats_null_cluster_aggregates_as_zero(monkeypa
     db = FakeDB(
         collections={
             "v": FakeCollection(count_value=3),
-            "entity_clusters": FakeCollection(count_value=1),
-            "similarTo": FakeCollection(count_value=0),
+            "v_clusters": FakeCollection(count_value=1),
+            "v_similarity_edges": FakeCollection(count_value=0),
         },
         aql=FakeAQL(dispatch=dispatch),
     )

@@ -18,6 +18,13 @@ from arango.collection import Collection
 import logging
 from datetime import datetime
 
+from .result_collections import (
+    SHARED_CLUSTER_COLLECTION,
+    SHARED_EDGE_COLLECTION,
+    cluster_collection_for,
+    edge_collection_for,
+    resolve_result_collections,
+)
 from .validation import validate_collection_name
 
 
@@ -28,7 +35,8 @@ def clean_er_results(
     db: StandardDatabase,
     collections: Optional[List[str]] = None,
     keep_last_n: Optional[int] = None,
-    older_than: Optional[str] = None
+    older_than: Optional[str] = None,
+    source_collection: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Clean entity resolution results for re-running pipelines.
@@ -38,40 +46,51 @@ def clean_er_results(
     
     Args:
         db: ArangoDB database connection
-        collections: List of collection names to clean. Common collections:
-            - "similarTo" (similarity edges)
-            - "entity_clusters" (clustering results)
-            - "golden_records" (consolidated entities)
-            If None, cleans common ER collections.
+        collections: List of collection names to clean.
+            If None, cleans the results of `source_collection`. If that is None
+            too, cleans "similarTo", "entity_clusters" and "golden_records", the
+            names that were the defaults before 3.17.
         keep_last_n: Keep only the last N results (by timestamp).
             If None, removes all results.
         older_than: Only remove results older than this ISO timestamp.
             If None, removes all results (or based on keep_last_n).
+        source_collection: Clean this collection's results: its similarity edges
+            (steward verdicts included), clusters and golden records, under their
+            default names. Not together with `collections`.
     
     Returns:
         Results dictionary:
         {
-            "removed_counts": {"similarTo": 1234, "entity_clusters": 56},
-            "kept_counts": {"similarTo": 100, "entity_clusters": 10},
+            "removed_counts": {"companies_similarity_edges": 1234, "companies_clusters": 56},
+            "kept_counts": {"companies_similarity_edges": 100, "companies_clusters": 10},
             "errors": [{"collection": "invalid_coll", "error": "..."}],
             "timestamp": "2025-12-02T10:30:00"
         }
     
     Example:
         ```python
-        # Truncate all ER results
-        results = clean_er_results(db, collections=["similarTo", "entity_clusters"])
+        # Truncate everything resolution wrote for one collection
+        results = clean_er_results(db, source_collection="companies")
         
         # Keep only last 5 runs
-        results = clean_er_results(db, keep_last_n=5)
+        results = clean_er_results(db, source_collection="companies", keep_last_n=5)
         
         # Remove results older than a date
-        results = clean_er_results(db, older_than="2025-01-01T00:00:00")
+        results = clean_er_results(
+            db, source_collection="companies", older_than="2025-01-01T00:00:00")
         ```
     """
     # Default collections to clean
-    if collections is None:
-        collections = ["similarTo", "entity_clusters", "golden_records"]
+    if source_collection is not None:
+        if collections is not None:
+            raise ValueError("pass collections or source_collection, not both")
+        collections = [
+            edge_collection_for(source_collection),
+            cluster_collection_for(source_collection),
+            f"{source_collection}_golden_records",
+        ]
+    elif collections is None:
+        collections = [SHARED_EDGE_COLLECTION, SHARED_CLUSTER_COLLECTION, "golden_records"]
     
     removed_counts = {}
     kept_counts = {}
@@ -169,7 +188,8 @@ def count_inferred_edges(
     
     Args:
         db: ArangoDB database connection
-        edge_collection: Edge collection name. Default "similarTo".
+        edge_collection: Edge collection name. Default "similarTo", which is no
+            longer where a pipeline writes: name yours.
         confidence_threshold: Optional minimum confidence to include.
             If None, counts all inferred edges regardless of confidence.
     
@@ -387,8 +407,8 @@ def validate_edge_quality(
 def get_pipeline_statistics(
     db: StandardDatabase,
     vertex_collection: str,
-    edge_collection: str = "similarTo",
-    cluster_collection: str = "entity_clusters"
+    edge_collection: Optional[str] = None,
+    cluster_collection: Optional[str] = None
 ) -> Dict[str, Any]:
     """
     Get comprehensive statistics for an ER pipeline.
@@ -399,8 +419,9 @@ def get_pipeline_statistics(
     Args:
         db: ArangoDB database connection
         vertex_collection: Entity collection name (e.g., "companies")
-        edge_collection: Similarity edge collection. Default "similarTo".
-        cluster_collection: Cluster collection. Default "entity_clusters".
+        edge_collection: Similarity edge collection. Default
+            "<vertex_collection>_similarity_edges".
+        cluster_collection: Cluster collection. Default "<vertex_collection>_clusters".
     
     Returns:
         Statistics dictionary:
@@ -430,6 +451,9 @@ def get_pipeline_statistics(
             "timestamp": "2025-12-02T10:30:00"
         }
     """
+    edge_collection, cluster_collection = resolve_result_collections(
+        db, vertex_collection, edge_collection, cluster_collection
+    )
     stats = {}
     
     # Entity statistics
