@@ -27,7 +27,7 @@ This is the most important functional test because it verifies:
 
 ### Environment
 - **Python:** 3.11.11
-- **ArangoDB Containers:** 3 running (premion-arangodb, cypher2aql-arango, nasic)
+- **ArangoDB Containers:** 3 running (adtech-arangodb, cypher2aql-arango, nasic)
 - **Test Method:** Direct import with real database connection attempt
 
 ### Test Results
